@@ -276,12 +276,12 @@ enum AIClientError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingAPIKey: "请先在 AI 设置中填写 API Key。"
-        case .invalidBaseURL: "API 地址无效，请检查 Base URL。"
+        case .missingAPIKey: "请先在智能助手设置中填写接口密钥。"
+        case .invalidBaseURL: "接口地址无效，请检查后重试。"
         case .missingModel: "请填写模型名称。"
-        case .invalidResponse: "AI 服务返回了无法识别的数据。"
+        case .invalidResponse: "智能服务返回了无法识别的数据。"
         case .server(let message): message
-        case .emptyResponse: "AI 没有返回内容，请稍后重试。"
+        case .emptyResponse: "智能服务没有返回内容，请稍后重试。"
         }
     }
 }
@@ -382,7 +382,7 @@ struct AIClient {
         guard let http = response as? HTTPURLResponse else { throw AIClientError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
             let decoded = try? JSONDecoder().decode(ErrorBody.self, from: data)
-            let message = decoded?.error?.message ?? decoded?.message ?? "AI 服务请求失败（\(http.statusCode)）。"
+            let message = decoded?.error?.message ?? decoded?.message ?? "智能服务请求失败（\(http.statusCode)）。"
             throw AIClientError.server(message)
         }
 
@@ -450,7 +450,7 @@ private enum KeychainStore {
             kSecValueData as String: Data(value.utf8)
         ]
         let status = SecItemAdd(query as CFDictionary, nil)
-        guard status == errSecSuccess else { throw AIClientError.server("无法安全保存 API Key。") }
+        guard status == errSecSuccess else { throw AIClientError.server("无法安全保存接口密钥。") }
     }
 
     static func read() -> String? {
@@ -476,7 +476,7 @@ private enum KeychainStore {
         ]
         let status = SecItemDelete(query as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw AIClientError.server("无法更新 API Key。")
+            throw AIClientError.server("无法更新接口密钥。")
         }
     }
 }
