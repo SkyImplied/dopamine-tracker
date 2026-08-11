@@ -18,32 +18,36 @@ struct RootView: View {
     @State private var pendingScoreAlert: ScoreAlert?
 
     var body: some View {
-        ZStack {
-            AuroraBackground()
+        GeometryReader { geometry in
+            ZStack {
+                AuroraBackground()
 
-            TabView(selection: $selectedTab) {
-                DashboardView(
-                    checkInMode: $checkInMode,
-                    onOpenAI: openAI
-                )
-                    .tag(0)
-                    .tabItem { Label("今天", systemImage: "circle.grid.2x2.fill") }
+                TabView(selection: $selectedTab) {
+                    DashboardView(
+                        checkInMode: $checkInMode,
+                        onOpenAI: openAI
+                    )
+                        .tag(0)
+                        .tabItem { Label("今天", systemImage: "circle.grid.2x2.fill") }
 
-                InsightsView()
-                    .tag(1)
-                    .tabItem { Label("趋势", systemImage: "chart.xyaxis.line") }
+                    InsightsView()
+                        .tag(1)
+                        .tabItem { Label("趋势", systemImage: "chart.xyaxis.line") }
 
-                HistoryView(checkInMode: $checkInMode)
-                    .tag(2)
-                    .tabItem { Label("历史", systemImage: "calendar") }
+                    HistoryView(checkInMode: $checkInMode)
+                        .tag(2)
+                        .tabItem { Label("历史", systemImage: "calendar") }
 
-                SettingsView()
-                    .tag(3)
-                    .tabItem { Label("设置", systemImage: "slider.horizontal.3") }
+                    SettingsView()
+                        .tag(3)
+                        .tabItem { Label("设置", systemImage: "slider.horizontal.3") }
+                }
+                .tint(.cyan)
+                .tabBarMinimizeBehavior(.never)
             }
-            .tint(.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .environment(\.topSafeAreaInset, geometry.safeAreaInsets.top)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             successOverlay
         }
@@ -134,7 +138,7 @@ struct DashboardView: View {
     @Binding var checkInMode: CheckInMode?
     let onOpenAI: () -> Void
     @State private var appeared = false
-    @State private var scrollOffset: CGFloat = 0
+    @State private var isScrolled = false
     @State private var showingScoreDetails = false
 
     var body: some View {
@@ -156,13 +160,13 @@ struct DashboardView: View {
                 .offset(y: appeared ? 0 : 16)
             }
             .scrollIndicators(.hidden)
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 10
             } action: { _, newValue in
-                scrollOffset = max(0, newValue)
+                isScrolled = newValue
             }
             .overlay(alignment: .top) {
-                compactHeader
+                TopStatusBarBlur(isVisible: isScrolled)
             }
             .background(.clear)
             .toolbar(.hidden, for: .navigationBar)
@@ -214,48 +218,6 @@ struct DashboardView: View {
         }
     }
 
-    private var compactHeaderProgress: CGFloat {
-        min(max((scrollOffset - 48) / 70, 0), 1)
-    }
-
-    private var compactHeader: some View {
-        Button {
-            showingScoreDetails = true
-        } label: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(greeting)
-                        .font(.headline)
-                    Text("今天也把主动权留给自己")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text("\(store.score)")
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .contentTransition(.numericText())
-                Text("自律指数")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 58)
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
-            .padding(.horizontal, 16)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .opacity(compactHeaderProgress)
-        .offset(y: -12 * (1 - compactHeaderProgress))
-        .scaleEffect(0.97 + 0.03 * compactHeaderProgress)
-        .allowsHitTesting(compactHeaderProgress > 0.9)
-        .accessibilityLabel("查看自律指数详情")
-        .accessibilityHint("打开具体评分和计算方式")
-    }
-
     private var aiEntry: some View {
         Button(action: onOpenAI) {
             HStack(spacing: 8) {
@@ -269,7 +231,7 @@ struct DashboardView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("AI 助手")
+                    Text("智能助手")
                         .font(.headline)
                     Text("总结趋势、给建议，也能帮你补记")
                         .font(.caption)
@@ -287,7 +249,7 @@ struct DashboardView: View {
             .glassEffect(.regular.tint(.cyan.opacity(0.08)).interactive(), in: .rect(cornerRadius: 24))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("打开 AI 助手")
+        .accessibilityLabel("打开智能助手")
     }
 
     private var quickAction: some View {
@@ -334,7 +296,7 @@ struct DashboardView: View {
             if store.recentEntries.isEmpty {
                 ContentUnavailableView("还没有记录", systemImage: "leaf", description: Text("从一次诚实的记录开始。"))
                     .frame(height: 220)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                    .premiumSurface()
             } else {
                 GlassCard {
                     VStack(spacing: 0) {
@@ -604,6 +566,7 @@ struct InsightsView: View {
     @AppStorage("discreetMode") private var discreetMode = true
     @State private var range: TrendRange = .week
     @State private var selectedMetrics: Set<TrendMetric> = [.masturbation, .intimacy]
+    @State private var isScrolled = false
 
     var body: some View {
         NavigationStack {
@@ -693,6 +656,14 @@ struct InsightsView: View {
                 .padding(.bottom, 110)
             }
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 10
+            } action: { _, newValue in
+                isScrolled = newValue
+            }
+            .overlay(alignment: .top) {
+                TopStatusBarBlur(isVisible: isScrolled)
+            }
             .toolbar(.hidden, for: .navigationBar)
         }
     }
@@ -837,6 +808,7 @@ struct HistoryView: View {
     @State private var selectedDate = Date.now
     @State private var selectedHeatmapKind = CheckInKind.masturbation
     @State private var showingRecordManager = false
+    @State private var isScrolled = false
 
     private let heatmapColumns = Array(repeating: GridItem(.flexible(), spacing: 7), count: 7)
 
@@ -880,6 +852,14 @@ struct HistoryView: View {
                 .padding(.bottom, 110)
             }
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 10
+            } action: { _, newValue in
+                isScrolled = newValue
+            }
+            .overlay(alignment: .top) {
+                TopStatusBarBlur(isVisible: isScrolled)
+            }
             .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingRecordManager) {
                 RecordManagerView()
@@ -890,10 +870,12 @@ struct HistoryView: View {
     }
 
     private var summary: some View {
-        HStack(spacing: 10) {
-            historyMetric("\(store.entries.count)", "全部记录", "tray.full.fill", .purple)
-            historyMetric("\(store.recordedDays)", "记录天数", "calendar", .cyan)
-            historyMetric("\(store.redirectRate)%", "转移率", "wind", .mint)
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                historyMetric("\(store.entries.count)", "全部记录", "tray.full.fill", .purple)
+                historyMetric("\(store.recordedDays)", "记录天数", "calendar", .cyan)
+                historyMetric("\(store.redirectRate)%", "转移率", "wind", .mint)
+            }
         }
     }
 
@@ -1128,25 +1110,38 @@ struct HistoryView: View {
     }
 
     private var distributionItems: [HistoryDistributionItem] {
+        let counts = store.kindCounts
         if discreetMode {
-            let visible = store.kindCounts
+            let visible = counts
                 .filter { !$0.kind.isSensitive }
-                .map { HistoryDistributionItem(title: $0.kind.displayTitle(discreetMode: discreetMode, coded: true), count: $0.count, color: $0.kind.displayTint(discreetMode: discreetMode)) }
-            let privateCount = store.kindCounts
+                .map {
+                    HistoryDistributionItem(
+                        id: $0.kind.rawValue,
+                        title: $0.kind.displayTitle(discreetMode: discreetMode, coded: true),
+                        count: $0.count,
+                        color: $0.kind.displayTint(discreetMode: discreetMode)
+                    )
+                }
+            let privateCount = counts
                 .filter { $0.kind.isSensitive }
                 .reduce(0) { $0 + $1.count }
             return privateCount > 0
-                ? visible + [HistoryDistributionItem(title: "私密记录", count: privateCount, color: .purple)]
+                ? visible + [HistoryDistributionItem(id: "private", title: "私密记录", count: privateCount, color: .purple)]
                 : visible
         }
-        return store.kindCounts.map {
-            HistoryDistributionItem(title: $0.kind.displayTitle(discreetMode: discreetMode, coded: true), count: $0.count, color: $0.kind.displayTint(discreetMode: discreetMode))
+        return counts.map {
+            HistoryDistributionItem(
+                id: $0.kind.rawValue,
+                title: $0.kind.displayTitle(discreetMode: discreetMode, coded: true),
+                count: $0.count,
+                color: $0.kind.displayTint(discreetMode: discreetMode)
+            )
         }
     }
 }
 
 private struct HistoryDistributionItem: Identifiable {
-    let id = UUID()
+    let id: String
     let title: String
     let count: Int
     let color: Color
@@ -1285,6 +1280,7 @@ struct SettingsView: View {
     @State private var exportingBackup = false
     @State private var importingBackup = false
     @State private var backupMessage: String?
+    @State private var isScrolled = false
 
     var body: some View {
         NavigationStack {
@@ -1300,7 +1296,7 @@ struct SettingsView: View {
                             Label("隐私优先", systemImage: "lock.shield.fill")
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(.mint)
-                            Text("记录默认仅保存在这台设备上。你可以手动备份到私人 iCloud Drive，应用不会建立账号或上传其他数据。")
+                            Text("记录默认仅保存在这台设备上。你可以手动备份到私人 iCloud 云盘，应用不会建立账号或上传其他数据。")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -1308,10 +1304,10 @@ struct SettingsView: View {
 
                     GlassCard {
                         VStack(alignment: .leading, spacing: 14) {
-                            Label("iCloud Drive 备份", systemImage: "icloud.fill")
+                            Label("iCloud 云盘备份", systemImage: "icloud.fill")
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(.cyan)
-                            Text("备份文件由你选择保存位置。选择 iCloud Drive 后，可以在重新安装或其他设备上恢复。")
+                            Text("备份文件由你选择保存位置。选择 iCloud 云盘后，可以在重新安装或其他设备上恢复。")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
 
@@ -1347,7 +1343,7 @@ struct SettingsView: View {
                             Toggle(isOn: $discreetMode) {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Label("低调显示", systemImage: "eye.slash")
-                            Text("隐藏首页、记录、历史、统计、AI 上下文和成功反馈中的敏感名称")
+                                    Text("隐藏首页、记录、历史、统计、智能助手上下文和成功反馈中的敏感名称")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -1386,6 +1382,14 @@ struct SettingsView: View {
                 .padding(16)
             }
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 10
+            } action: { _, newValue in
+                isScrolled = newValue
+            }
+            .overlay(alignment: .top) {
+                TopStatusBarBlur(isVisible: isScrolled)
+            }
             .toolbar(.hidden, for: .navigationBar)
             .fileExporter(
                 isPresented: $exportingBackup,

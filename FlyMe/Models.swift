@@ -395,7 +395,7 @@ final class CheckInStore {
     }
 
     var recentEntries: [CheckIn] {
-        Array(entries.sorted { $0.date > $1.date }.prefix(12))
+        Array(entries.prefix(12))
     }
 
     var score: Int {
@@ -427,14 +427,17 @@ final class CheckInStore {
         let eligibleEntries = entries.filter { $0.date <= referenceDate }
         guard let earliestDate = eligibleEntries.map(\.date).min() else { return 0 }
         let earliestDay = calendar.startOfDay(for: earliestDate)
+        let interruptedDays = Set(
+            eligibleEntries
+                .filter { $0.kind == .explicitContent || $0.kind == .masturbation }
+                .map { calendar.startOfDay(for: $0.date) }
+        )
         var days = 0
         for offset in 0..<60 {
             guard let date = calendar.date(byAdding: .day, value: -offset, to: referenceDate) else { break }
-            guard calendar.startOfDay(for: date) >= earliestDay else { break }
-            let dayEntries = eligibleEntries.filter { calendar.isDate($0.date, inSameDayAs: date) }
-            if dayEntries.contains(where: { $0.kind == .explicitContent || $0.kind == .masturbation }) {
-                break
-            }
+            let day = calendar.startOfDay(for: date)
+            guard day >= earliestDay else { break }
+            if interruptedDays.contains(day) { break }
             days += 1
         }
         return days
@@ -492,16 +495,22 @@ final class CheckInStore {
     }
 
     func last35Days(for kind: CheckInKind) -> [DaySummary] {
-        (0..<35).reversed().compactMap { offset in
+        let countsByDay = Dictionary(
+            grouping: entries.lazy.filter { $0.kind == kind },
+            by: { calendar.startOfDay(for: $0.date) }
+        ).mapValues(\.count)
+
+        return (0..<35).reversed().compactMap { offset in
             guard let date = calendar.date(byAdding: .day, value: -offset, to: .now) else { return nil }
-            let matches = entries.filter { $0.kind == kind && calendar.isDate($0.date, inSameDayAs: date) }
-            return DaySummary(date: date, count: matches.count, score: 0)
+            let day = calendar.startOfDay(for: date)
+            return DaySummary(date: date, count: countsByDay[day, default: 0], score: 0)
         }
     }
 
     var kindCounts: [(kind: CheckInKind, count: Int)] {
-        CheckInKind.allCases.map { kind in
-            (kind, entries.filter { $0.kind == kind }.count)
+        let counts = Dictionary(grouping: entries, by: \.kind).mapValues(\.count)
+        return CheckInKind.allCases.map { kind in
+            (kind, counts[kind, default: 0])
         }
         .filter { $0.count > 0 }
         .sorted { $0.count > $1.count }
@@ -635,7 +644,7 @@ final class CheckInStore {
             let data = UserDefaults.standard.data(forKey: key),
             let decoded = try? JSONDecoder().decode([CheckIn].self, from: data)
         else { return }
-        entries = decoded
+        entries = decoded.sorted { $0.date > $1.date }
     }
 
 }

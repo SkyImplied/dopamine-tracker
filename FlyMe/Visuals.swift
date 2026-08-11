@@ -2,40 +2,124 @@ import AVFoundation
 import SwiftUI
 
 struct AuroraBackground: View {
-    @State private var drifting = false
-
     var body: some View {
         ZStack {
+            Color(hex: "060813")
+
             LinearGradient(
-                colors: [Color(hex: "090B18"), Color(hex: "121129"), Color(hex: "071A24")],
+                colors: [Color(hex: "11142A"), Color(hex: "090B18"), Color(hex: "071820")],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
 
-            Circle()
-                .fill(.purple.opacity(0.34))
-                .frame(width: 330, height: 330)
-                .blur(radius: 80)
-                .offset(x: drifting ? 120 : -90, y: drifting ? -280 : -180)
+            RadialGradient(
+                colors: [.purple.opacity(0.36), .purple.opacity(0)],
+                center: UnitPoint(x: 0.88, y: 0.04),
+                startRadius: 0,
+                endRadius: 330
+            )
 
-            Circle()
-                .fill(.cyan.opacity(0.22))
-                .frame(width: 320, height: 320)
-                .blur(radius: 90)
-                .offset(x: drifting ? -130 : 100, y: drifting ? 280 : 190)
+            RadialGradient(
+                colors: [.cyan.opacity(0.23), .cyan.opacity(0)],
+                center: UnitPoint(x: 0.05, y: 0.78),
+                startRadius: 0,
+                endRadius: 360
+            )
 
-            Circle()
-                .fill(.pink.opacity(0.18))
-                .frame(width: 240, height: 240)
-                .blur(radius: 80)
-                .offset(x: drifting ? -80 : 150, y: drifting ? 40 : -10)
+            LinearGradient(
+                colors: [.white.opacity(0.045), .clear, .black.opacity(0.2)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
         .ignoresSafeArea()
-        .onAppear {
-            withAnimation(.easeInOut(duration: 10).repeatForever(autoreverses: true)) {
-                drifting.toggle()
-            }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct TopSafeAreaInsetKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+extension EnvironmentValues {
+    var topSafeAreaInset: CGFloat {
+        get { self[TopSafeAreaInsetKey.self] }
+        set { self[TopSafeAreaInsetKey.self] = newValue }
+    }
+}
+
+struct TopStatusBarBlur: View {
+    @Environment(\.topSafeAreaInset) private var topSafeAreaInset
+    let isVisible: Bool
+
+    var body: some View {
+        let fadeLength: CGFloat = 64
+        let chromeHeight = topSafeAreaInset + fadeLength
+        let fadeStart = topSafeAreaInset / max(chromeHeight, 1)
+
+        ZStack(alignment: .bottom) {
+            Rectangle()
+                .fill(.thinMaterial)
+
+            Color(hex: "080A16")
+                .opacity(0.2)
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: chromeHeight)
+        .mask {
+            LinearGradient(
+                stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: fadeStart),
+                    .init(color: .black.opacity(0.82), location: min(0.72, fadeStart + 0.14)),
+                    .init(color: .black.opacity(0.34), location: 0.9),
+                    .init(color: .clear, location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .opacity(isVisible ? 1 : 0)
+        .animation(.easeOut(duration: 0.2), value: isVisible)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct PremiumSurface: ViewModifier {
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [.white.opacity(0.09), .white.opacity(0.035)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [.white.opacity(0.2), .white.opacity(0.035), .cyan.opacity(0.1)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.8
+                    )
+            }
+            .shadow(color: .black.opacity(0.22), radius: 18, y: 9)
+    }
+}
+
+extension View {
+    func premiumSurface(cornerRadius: CGFloat = 28) -> some View {
+        modifier(PremiumSurface(cornerRadius: cornerRadius))
     }
 }
 
@@ -50,7 +134,7 @@ struct GlassCard<Content: View>: View {
         content
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular, in: .rect(cornerRadius: 28))
+            .premiumSurface()
     }
 }
 

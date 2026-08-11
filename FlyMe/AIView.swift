@@ -5,23 +5,21 @@ private struct ScreenWidthReader: UIViewRepresentable {
     let onChange: (CGFloat) -> Void
 
     func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        DispatchQueue.main.async {
-            reportWidth(from: view)
-        }
+        let view = UIView(frame: .zero)
+        reportWidth(from: view)
         return view
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        DispatchQueue.main.async {
-            reportWidth(from: uiView)
-        }
+        reportWidth(from: uiView)
     }
 
     private func reportWidth(from view: UIView) {
-        let width = view.window?.windowScene?.screen.bounds.width ?? view.bounds.width
-        guard width > 0 else { return }
-        onChange(width)
+        DispatchQueue.main.async {
+            let width = view.window?.windowScene?.screen.bounds.width ?? view.bounds.width
+            guard width > 0 else { return }
+            onChange(width)
+        }
     }
 }
 
@@ -85,16 +83,16 @@ struct AIView: View {
         ZStack {
             AIChatBackground()
 
-            GeometryReader { proxy in
-                let contentWidth = min(proxy.size.width, visibleScreenWidth ?? proxy.size.width)
+            GeometryReader { geometry in
+                let contentWidth = min(geometry.size.width, visibleScreenWidth ?? geometry.size.width)
 
                 VStack(spacing: 0) {
                     header
                     conversation
                     composer
                 }
-                .frame(width: contentWidth, height: proxy.size.height)
-                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
+                .frame(width: contentWidth, height: geometry.size.height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .clipped()
             }
         }
@@ -122,7 +120,7 @@ struct AIView: View {
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.ultraThinMaterial)
         }
-        .alert("暂时无法连接 AI", isPresented: .constant(errorMessage != nil)) {
+        .alert("暂时无法连接智能服务", isPresented: .constant(errorMessage != nil)) {
             Button("知道了") { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
@@ -171,7 +169,7 @@ struct AIView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(alignment: .center, spacing: 10) {
-                Text("AI 助手")
+                Text("智能助手")
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .tracking(-0.7)
                     .lineLimit(1)
@@ -192,7 +190,7 @@ struct AIView: View {
                         showingHistory = true
                     }
 
-                    headerIconButton(symbol: "gearshape.fill", label: "AI 设置") {
+                    headerIconButton(symbol: "gearshape.fill", label: "智能助手设置") {
                         showingSettings = true
                     }
                 }
@@ -279,7 +277,7 @@ struct AIView: View {
                 Label("先从一句话开始", systemImage: "sparkles")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.cyan)
-                Text("AI 可以总结趋势、给下一步建议，也可以根据你的自然语言生成待确认记录。")
+                Text("智能助手可以总结趋势、给下一步建议，也可以根据你的自然语言生成待确认记录。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text("默认只发送分数、天数和次数等聚合趋势；补记前会先让你确认。")
@@ -386,7 +384,7 @@ struct AIView: View {
                     .lineLimit(1...4)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 9)
-                    .frame(height: 42)
+                    .frame(minHeight: 42)
                     .focused($isInputFocused)
                     .glassEffect(.regular, in: .rect(cornerRadius: 18))
 
@@ -419,7 +417,7 @@ struct AIView: View {
     private var proposedRecordsCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 13) {
-                Label("AI 建议补记", systemImage: "square.and.pencil")
+                Label("智能助手建议补记", systemImage: "square.and.pencil")
                     .font(.headline)
                     .foregroundStyle(.cyan)
 
@@ -675,7 +673,7 @@ struct AISettingsView: View {
                 VStack(spacing: 18) {
                     GlassCard {
                         VStack(alignment: .leading, spacing: 14) {
-                            Label("连接 AI 服务", systemImage: "network")
+                            Label("连接智能服务", systemImage: "network")
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(.cyan)
                             Picker("服务商", selection: $settings.provider) {
@@ -685,10 +683,10 @@ struct AISettingsView: View {
                             }
                             .pickerStyle(.segmented)
 
-                            field("Base URL", text: $settings.baseURL)
+                            field("接口地址", text: $settings.baseURL)
                             field("模型名称", text: $settings.model)
 
-                            SecureField(settings.hasAPIKey ? "已保存，留空则保持不变" : "API Key", text: $apiKey)
+                            SecureField(settings.hasAPIKey ? "接口密钥已保存，留空则保持不变" : "接口密钥（API Key）", text: $apiKey)
                                 .textContentType(.password)
                                 .padding(13)
                                 .background(.white.opacity(0.06), in: .rect(cornerRadius: 14))
@@ -696,7 +694,7 @@ struct AISettingsView: View {
                             Button {
                                 saveKey()
                             } label: {
-                                Label("安全保存 API Key", systemImage: "key.fill")
+                                Label("安全保存接口密钥", systemImage: "key.fill")
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.glassProminent)
@@ -723,7 +721,7 @@ struct AISettingsView: View {
                             }
                             .tint(.purple)
 
-                            Label("API Key 保存在本机 Keychain，不进入备份文件。每次提问会把当前聚合趋势发送给所选服务商。", systemImage: "lock.shield.fill")
+                            Label("接口密钥保存在本机钥匙串中，不会进入备份文件。每次提问会把当前聚合趋势发送给所选服务商。", systemImage: "lock.shield.fill")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -732,7 +730,7 @@ struct AISettingsView: View {
                 .padding(16)
             }
             .scrollIndicators(.hidden)
-            .navigationTitle("AI 设置")
+            .navigationTitle("智能助手设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -759,7 +757,7 @@ struct AISettingsView: View {
         do {
             try settings.saveAPIKey(apiKey)
             apiKey = ""
-            statusMessage = "API Key 已安全保存到本机。"
+            statusMessage = "接口密钥已安全保存到本机。"
         } catch {
             statusMessage = error.localizedDescription
         }
