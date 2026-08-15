@@ -1,5 +1,6 @@
 # Xcode build output
 build/
+.build/
 .derived/
 DerivedData/
 *.ipa
@@ -14,6 +15,7 @@ xcuserdata/
 
 # Local tooling
 .xcodebuildmcp/
+.codex/
 
 # macOS
 .DS_Store

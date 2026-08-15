@@ -1,0 +1,390 @@
+#!/bin/zsh
+
+set -euo pipefail
+
+readonly SCRIPT_DIR="${0:A:h}"
+readonly PROJECT_ROOT="${SCRIPT_DIR:h}"
+readonly PROJECT_PATH="${PROJECT_ROOT}/FlyMe.xcodeproj"
+readonly SCHEME="FlyMe"
+readonly ASSISTANT_BUILD_DIR="${PROJECT_ROOT}/.build/FlyMeAssistant"
+readonly DERIVED_DATA_DIR="${ASSISTANT_BUILD_DIR}/DerivedData"
+readonly SIGNED_IPA_DIR="${ASSISTANT_BUILD_DIR}/Signed"
+readonly LAUNCH_AGENT_LABEL="com.skyimplied.flyme-refresh"
+readonly LAUNCH_AGENT_PATH="${HOME}/Library/LaunchAgents/${LAUNCH_AGENT_LABEL}.plist"
+readonly LOG_PATH="${HOME}/Library/Logs/FlyMeAssistant.log"
+
+typeset -g DEVICE_SELECTOR=""
+typeset -g DEVICE_CORE_ID=""
+typeset -g DEVICE_UDID=""
+typeset -g DEVICE_NAME=""
+typeset -g SIGNING_IDENTITY=""
+typeset -g RESIGNED_TEMP_DIR=""
+typeset -g RESIGNED_APP_PATH=""
+
+cleanup() {
+  if [[ -n "$RESIGNED_TEMP_DIR" && -d "$RESIGNED_TEMP_DIR" ]]; then
+    rm -rf -- "$RESIGNED_TEMP_DIR"
+  fi
+}
+
+trap cleanup EXIT
+
+log() {
+  print -r -- "[iPhone编译助手] $*"
+}
+
+fail() {
+  print -ru2 -- "[iPhone编译助手] 错误：$*"
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+iPhone编译助手
+
+用法：
+  tools/flyme-assistant doctor [--device <设备名称、UDID 或 CoreDevice ID>]
+  tools/flyme-assistant install-source [--device <设备名称、UDID 或 CoreDevice ID>]
+  tools/flyme-assistant install-ipa <ipa 路径> [--device <设备名称、UDID 或 CoreDevice ID>]
+  tools/flyme-assistant schedule [--device <设备名称、UDID 或 CoreDevice ID>]
+  tools/flyme-assistant unschedule
+
+命令：
+  doctor          检查 Xcode、开发证书、描述文件和 Wi-Fi 配对设备
+  install-source  刷新免费签名，从源码构建，并安装到 iPhone
+  install-ipa     刷新免费签名，重签 FlyMe IPA，并安装到 iPhone
+  schedule        每 3 天自动尝试 install-source（Mac 登录且 iPhone 可连接时）
+  unschedule      移除上述定时任务
+
+不指定 --device 时，自动选择第一台已配对的 iPhone。
+EOF
+}
+
+require_command() {
+  command -v "$1" >/dev/null 2>&1 || fail "找不到命令：$1"
+}
+
+parse_device_option() {
+  while (( $# > 0 )); do
+    case "$1" in
+      --device)
+        (( $# >= 2 )) || fail "--device 后需要设备名称或标识符"
+        DEVICE_SELECTOR="$2"
+        shift 2
+        ;;
+      *)
+        fail "未知参数：$1"
+        ;;
+    esac
+  done
+}
+
+discover_device() {
+  local temp_dir devices_json selector_filter device_json
+  temp_dir="$(mktemp -d)"
+  devices_json="${temp_dir}/devices.json"
+
+  xcrun devicectl list devices --quiet --json-output "$devices_json" >/dev/null
+
+  selector_filter='select(.hardwareProperties.platform == "iOS")
+    | select(.connectionProperties.pairingState == "paired")
+    | select(any(.capabilities[]?; .featureIdentifier == "com.apple.coredevice.feature.connectdevice"))'
+
+  if [[ -n "$DEVICE_SELECTOR" ]]; then
+    device_json="$(jq -c --arg selector "$DEVICE_SELECTOR" \
+      ".result.devices[] | ${selector_filter}
+       | select(.identifier == \$selector
+           or .hardwareProperties.udid == \$selector
+           or .deviceProperties.name == \$selector)
+       " "$devices_json" | head -n 1)"
+  else
+    device_json="$(jq -c ".result.devices[] | ${selector_filter}" "$devices_json" | head -n 1)"
+  fi
+
+  rm -rf -- "$temp_dir"
+
+  [[ -n "$device_json" ]] || fail "没有找到匹配的已配对 iPhone；请确认 iPhone 已解锁、开启开发者模式，并与 Mac 在同一网络"
+
+  DEVICE_CORE_ID="$(jq -r '.identifier' <<<"$device_json")"
+  DEVICE_UDID="$(jq -r '.hardwareProperties.udid' <<<"$device_json")"
+  DEVICE_NAME="$(jq -r '.deviceProperties.name' <<<"$device_json")"
+}
+
+discover_signing_identity() {
+  SIGNING_IDENTITY="$(security find-identity -p codesigning -v 2>/dev/null \
+    | awk '/"Apple Development:/ {print $2; exit}')"
+  [[ -n "$SIGNING_IDENTITY" ]] || fail "钥匙串中没有有效的 Apple Development 证书；请先在 Xcode > Settings > Accounts 登录 Apple ID"
+}
+
+profile_directories() {
+  local directory
+  for directory in \
+    "${HOME}/Library/Developer/Xcode/UserData/Provisioning Profiles" \
+    "${HOME}/Library/MobileDevice/Provisioning Profiles"; do
+    [[ -d "$directory" ]] && print -r -- "$directory"
+  done
+}
+
+find_profile() {
+  local bundle_id="$1"
+  local profile decoded app_identifier expiration now directory candidate best="" best_expiration=""
+  local temp_dir
+  temp_dir="$(mktemp -d)"
+  now="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+
+  while IFS= read -r directory; do
+    while IFS= read -r profile; do
+      decoded="${temp_dir}/profile.plist"
+      security cms -D -i "$profile" >"$decoded" 2>/dev/null || continue
+      app_identifier="$(plutil -extract Entitlements.application-identifier raw -o - "$decoded" 2>/dev/null || true)"
+      [[ "$app_identifier" == *".${bundle_id}" ]] || continue
+
+      if ! plutil -extract ProvisionedDevices json -o - "$decoded" 2>/dev/null \
+          | jq -e --arg udid "$DEVICE_UDID" 'index($udid) != null' >/dev/null; then
+        continue
+      fi
+
+      expiration="$(plutil -extract ExpirationDate raw -o - "$decoded" 2>/dev/null || true)"
+      [[ -n "$expiration" && "$expiration" > "$now" ]] || continue
+      if [[ -z "$best" || "$expiration" > "$best_expiration" ]]; then
+        best="$profile"
+        best_expiration="$expiration"
+      fi
+    done < <(find "$directory" -type f -name '*.mobileprovision' -print 2>/dev/null)
+  done < <(profile_directories)
+
+  rm -rf -- "$temp_dir"
+  [[ -n "$best" ]] || return 1
+  print -r -- "$best"
+}
+
+build_source() {
+  mkdir -p "$DERIVED_DATA_DIR"
+  log "正在为 ${DEVICE_NAME} 刷新签名并构建…"
+  xcodebuild \
+    -project "$PROJECT_PATH" \
+    -scheme "$SCHEME" \
+    -configuration Debug \
+    -destination "platform=iOS,id=${DEVICE_UDID}" \
+    -destination-timeout 30 \
+    -derivedDataPath "$DERIVED_DATA_DIR" \
+    -allowProvisioningUpdates \
+    -allowProvisioningDeviceRegistration \
+    -quiet \
+    build
+}
+
+built_app_path() {
+  local app_path="${DERIVED_DATA_DIR}/Build/Products/Debug-iphoneos/FlyMe.app"
+  [[ -d "$app_path" ]] || fail "构建完成，但没有找到 FlyMe.app：${app_path}"
+  print -r -- "$app_path"
+}
+
+install_app() {
+  local app_path="$1"
+  log "正在通过 Wi-Fi 安装到 ${DEVICE_NAME}…"
+  xcrun devicectl device install app \
+    --device "$DEVICE_CORE_ID" \
+    --timeout 120 \
+    "$app_path"
+  log "安装完成。免费 Apple ID 签名仍受 Apple 的约 7 天有效期限制。"
+}
+
+sign_code_container() {
+  local path="$1"
+  codesign --force --sign "$SIGNING_IDENTITY" --timestamp=none "$path"
+}
+
+sign_app_bundle() {
+  local bundle_path="$1"
+  local info_plist="${bundle_path}/Info.plist"
+  local bundle_id profile decoded_profile entitlements temp_dir
+
+  [[ -f "$info_plist" ]] || fail "签名包缺少 Info.plist：${bundle_path}"
+  bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$info_plist")"
+  profile="$(find_profile "$bundle_id" || true)"
+  [[ -n "$profile" ]] || fail "没有找到适用于 ${bundle_id} 和 ${DEVICE_NAME} 的有效描述文件"
+
+  # 临时签名文件必须放在 App 包外，否则签完再删除会破坏资源封印。
+  temp_dir="$(mktemp -d)"
+  decoded_profile="${temp_dir}/profile.plist"
+  entitlements="${temp_dir}/entitlements.plist"
+  security cms -D -i "$profile" >"$decoded_profile"
+  plutil -extract Entitlements xml1 -o "$entitlements" "$decoded_profile"
+  cp "$profile" "${bundle_path}/embedded.mobileprovision"
+  rm -rf -- "${bundle_path}/_CodeSignature"
+
+  log "签名 ${bundle_id}"
+  codesign --force \
+    --sign "$SIGNING_IDENTITY" \
+    --entitlements "$entitlements" \
+    --generate-entitlement-der \
+    --timestamp=none \
+    "$bundle_path"
+  rm -rf -- "$temp_dir"
+}
+
+resign_ipa() {
+  local ipa_path="$1"
+  local temp_dir payload app_path output_name output_path bundle
+  [[ -f "$ipa_path" ]] || fail "IPA 不存在：${ipa_path}"
+  [[ "${ipa_path:l}" == *.ipa ]] || fail "文件扩展名必须是 .ipa"
+
+  temp_dir="$(mktemp -d)"
+  RESIGNED_TEMP_DIR="$temp_dir"
+  ditto -x -k "$ipa_path" "$temp_dir"
+  payload="${temp_dir}/Payload"
+  app_path="$(find "$payload" -maxdepth 1 -type d -name '*.app' -print | head -n 1)"
+  [[ -n "$app_path" ]] || fail "IPA 中没有 Payload/*.app"
+
+  # 仅处理 FlyMe 的两个已在 Xcode 工程中注册的 Bundle ID，避免误签第三方 App。
+  local main_bundle_id
+  main_bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "${app_path}/Info.plist")"
+  [[ "$main_bundle_id" == "com.skyimplied.FlyMe" ]] \
+    || fail "当前助手只支持 FlyMe IPA，检测到 Bundle ID：${main_bundle_id}"
+
+  while IFS= read -r bundle; do
+    sign_code_container "$bundle"
+  done < <(find "$app_path" \( -type d -name '*.framework' -o -type f -name '*.dylib' \) -print)
+
+  # 深层嵌套包先签，主 App 最后签；这对 Watch App 和扩展是必须的。
+  while IFS=$'\t' read -r _ bundle; do
+    sign_app_bundle "$bundle"
+  done < <(find "$app_path" -type d \( -name '*.app' -o -name '*.appex' \) -print \
+    | awk '{ print length($0) "\t" $0 }' \
+    | sort -rn)
+
+  codesign --verify --deep --strict "$app_path"
+  mkdir -p "$SIGNED_IPA_DIR"
+  output_name="${${ipa_path:t}:r}-signed.ipa"
+  output_path="${SIGNED_IPA_DIR}/${output_name}"
+  rm -f -- "$output_path"
+  (cd "$temp_dir" && ditto -c -k --sequesterRsrc Payload "$output_path")
+  log "已生成重签 IPA：${output_path}"
+  RESIGNED_APP_PATH="$app_path"
+}
+
+doctor() {
+  require_command xcodebuild
+  require_command xcrun
+  require_command jq
+  require_command codesign
+  discover_device
+  discover_signing_identity
+
+  log "Xcode：$(xcodebuild -version | paste -sd ' ' -)"
+  log "iPhone：${DEVICE_NAME}"
+  log "设备 UDID：${DEVICE_UDID}"
+  log "连接：已配对（安装时将由 CoreDevice 自动连接 Wi-Fi 设备）"
+  log "开发证书：${SIGNING_IDENTITY}"
+
+  local bundle_id profile decoded expiration temp_dir
+  temp_dir="$(mktemp -d)"
+  for bundle_id in com.skyimplied.FlyMe com.skyimplied.FlyMe.watchkitapp; do
+    profile="$(find_profile "$bundle_id" || true)"
+    if [[ -n "$profile" ]]; then
+      decoded="${temp_dir}/${bundle_id}.plist"
+      security cms -D -i "$profile" >"$decoded" 2>/dev/null
+      expiration="$(plutil -extract ExpirationDate raw -o - "$decoded")"
+      log "描述文件 ${bundle_id}：有效至 ${expiration}"
+    else
+      log "描述文件 ${bundle_id}：未找到（install-source 会尝试向 Apple 自动申请）"
+    fi
+  done
+  rm -rf -- "$temp_dir"
+}
+
+install_source_command() {
+  require_command xcodebuild
+  require_command xcrun
+  require_command jq
+  discover_device
+  discover_signing_identity
+  build_source
+  install_app "$(built_app_path)"
+}
+
+install_ipa_command() {
+  local ipa_path="$1"
+  require_command xcodebuild
+  require_command xcrun
+  require_command jq
+  require_command codesign
+  require_command ditto
+  discover_device
+  discover_signing_identity
+
+  # 先构建一次，让 Xcode 自动申请/刷新主 App 与 Watch App 的免费描述文件。
+  build_source
+  resign_ipa "$ipa_path"
+  install_app "$RESIGNED_APP_PATH"
+  rm -rf -- "$RESIGNED_TEMP_DIR"
+  RESIGNED_TEMP_DIR=""
+  RESIGNED_APP_PATH=""
+}
+
+schedule_command() {
+  discover_device
+  mkdir -p "${HOME}/Library/LaunchAgents" "${HOME}/Library/Logs"
+  plutil -create xml1 "$LAUNCH_AGENT_PATH"
+  plutil -insert Label -string "$LAUNCH_AGENT_LABEL" "$LAUNCH_AGENT_PATH"
+  plutil -insert ProgramArguments -json "[\"${SCRIPT_DIR}/flyme-assistant\",\"install-source\",\"--device\",\"${DEVICE_UDID}\"]" "$LAUNCH_AGENT_PATH"
+  plutil -insert RunAtLoad -bool true "$LAUNCH_AGENT_PATH"
+  plutil -insert StartInterval -integer 259200 "$LAUNCH_AGENT_PATH"
+  plutil -insert StandardOutPath -string "$LOG_PATH" "$LAUNCH_AGENT_PATH"
+  plutil -insert StandardErrorPath -string "$LOG_PATH" "$LAUNCH_AGENT_PATH"
+
+  launchctl bootout "gui/${UID}" "$LAUNCH_AGENT_PATH" >/dev/null 2>&1 || true
+  launchctl bootstrap "gui/${UID}" "$LAUNCH_AGENT_PATH"
+  log "已启用每 3 天刷新：${LAUNCH_AGENT_PATH}"
+  log "日志：${LOG_PATH}"
+}
+
+unschedule_command() {
+  if [[ -f "$LAUNCH_AGENT_PATH" ]]; then
+    launchctl bootout "gui/${UID}" "$LAUNCH_AGENT_PATH" >/dev/null 2>&1 || true
+    rm -f -- "$LAUNCH_AGENT_PATH"
+    log "已移除定时刷新任务。"
+  else
+    log "没有已安装的定时刷新任务。"
+  fi
+}
+
+main() {
+  local command="${1:-help}"
+  (( $# > 0 )) && shift
+
+  case "$command" in
+    help|-h|--help)
+      usage
+      ;;
+    doctor)
+      parse_device_option "$@"
+      doctor
+      ;;
+    install-source)
+      parse_device_option "$@"
+      install_source_command
+      ;;
+    install-ipa)
+      (( $# >= 1 )) || fail "install-ipa 需要 IPA 路径"
+      local ipa_path="$1"
+      shift
+      parse_device_option "$@"
+      install_ipa_command "${ipa_path:A}"
+      ;;
+    schedule)
+      parse_device_option "$@"
+      schedule_command
+      ;;
+    unschedule)
+      (( $# == 0 )) || fail "unschedule 不接受参数"
+      unschedule_command
+      ;;
+    *)
+      fail "未知命令：${command}；运行 tools/flyme-assistant help 查看帮助"
+      ;;
+  esac
+}
+
+main "$@"

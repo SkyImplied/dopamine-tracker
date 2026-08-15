@@ -15,6 +15,18 @@
 
 FlyMe helps users recognize behavioral patterns, understand personal rhythms, and record each more intentional choice. It combines a calm Liquid Glass interface with focused tracking, history, trend views, and an optional AI assistant.
 
+## Downloads and automatic signature refresh
+
+The latest [GitHub Release](https://github.com/SkyImplied/dopamine-tracker/releases/latest) includes:
+
+- **iPhone编译助手 for macOS** as both ZIP and DMG;
+- the newest **unsigned FlyMe IPA**, ready to be signed with your own Apple ID;
+- the complete source code for iPhone and Apple Watch.
+
+For the most reliable long-term personal installation, sign in with your own Apple ID in Xcode, pair the iPhone with the Mac, open iPhone编译助手, and select this repository's source folder. Choose iPhone only or iPhone + Watch, enable automatic refresh, and leave the assistant running in the menu bar. When the Mac and iPhone can connect, the assistant periodically rebuilds, refreshes the development signature, and installs FlyMe over Wi-Fi.
+
+A free Apple ID development signature normally expires after about seven days. The assistant does not bypass Apple's signing rules; it keeps the personal development installation usable by renewing it on schedule while your Mac, Xcode account, and iPhone are available. See the [iPhone编译助手 guide](docs/FlyMe编译助手.md) for setup details.
+
 ## Interface Preview
 
 ### Home and AI Assistant

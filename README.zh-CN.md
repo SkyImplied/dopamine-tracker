@@ -15,6 +15,18 @@
 
 FlyMe 帮助用户觉察行为、理解自己的节奏，并记录每一次更主动的选择。软件以平静克制的 Liquid Glass 界面，整合快速记录、历史回看、趋势分析与可选的 AI 助手。
 
+## 下载与自动刷新签名
+
+最新 [GitHub Release](https://github.com/SkyImplied/dopamine-tracker/releases/latest) 同时提供：
+
+- **iPhone编译助手 macOS 版**（ZIP 与 DMG）；
+- 最新构建的 **清醒无签名 IPA**，可使用自己的 Apple ID 签名；
+- 包含 iPhone 与 Apple Watch 端的完整源代码。
+
+推荐通过源代码长期使用：先在 Xcode 中登录自己的 Apple ID，并让 iPhone 与 Mac 完成配对；打开 iPhone编译助手，选择本仓库的源代码文件夹，再选择“仅 iPhone”或“iPhone + Watch”。开启自动刷新和菜单栏后台运行后，只要 Mac 与 iPhone 可以连接，助手就会按设定周期重新构建、刷新开发签名，并通过 Wi-Fi 安装清醒。
+
+免费 Apple ID 的开发签名通常约 7 天后到期。编译助手不会绕过 Apple 的签名规则，而是在 Mac、Xcode 账号和 iPhone 可用时定期续签，从而让个人设备上的清醒可以长期持续使用。完整设置方法见 [iPhone编译助手说明](docs/FlyMe编译助手.md)。
+
 ## 界面预览
 
 ### 首页与 AI 助手
@@ -128,6 +140,10 @@ FlyMe 现已原生支持 Apple Watch，通过 iPhone 与 Watch 之间的无缝�
 - 手表首页一键快速记录
 - 通过 WatchConnectivity 自动同步 iPhone 端的最近记录
 - 专为小屏幕调校的原生 watchOS SwiftUI 界面
+
+## 本地编译助手
+
+仓库内置原生 macOS 可视化编译助手，可选择 IPA 或源代码文件夹、选择“仅 iPhone”或“iPhone + Watch”，支持菜单栏静默运行，并在设备可连接时定时自动签名安装；同时保留命令行模式。可直接前往 [Release 页面](https://github.com/SkyImplied/dopamine-tracker/releases/latest) 下载，详见 [iPhone编译助手](docs/FlyMe编译助手.md)。
 
 ## 动感起飞
 
