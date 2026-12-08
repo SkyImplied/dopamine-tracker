@@ -1,21 +1,41 @@
 import Charts
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
 
-enum CheckInMode: Identifiable {
+enum CheckInMode: Equatable {
     case now
     case past
+}
 
-    var id: Self { self }
+private enum CheckInPresentation: Identifiable {
+    case categories(CheckInMode, Date)
+    case masturbation(CheckInMode, Date)
+
+    var id: Int {
+        switch self {
+        case .categories: 0
+        case .masturbation: 1
+        }
+    }
 }
 
 struct RootView: View {
+    @Environment(CheckInStore.self) private var store
+    @Environment(CheckInLocationStore.self) private var locationStore
+    @Environment(CompanionStore.self) private var companion
+    @AppStorage("haptics") private var haptics = true
     @State private var selectedTab = 0
     @State private var showingAI = false
-    @State private var checkInMode: CheckInMode?
+    @State private var isCompanionCheckIn = false
+    @State private var checkInPresentation: CheckInPresentation?
+    @State private var nextCheckInPresentation: CheckInPresentation?
+    @State private var saveFeedback = 0
     @State private var successKind: CheckInKind?
-    @State private var pendingSuccessKind: CheckInKind?
     @State private var scoreAlert: ScoreAlert?
     @State private var pendingScoreAlert: ScoreAlert?
+    @State private var pendingPetCheckIn: CheckIn?
+    @State private var pendingPetCheckInFromCompanion = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -24,8 +44,14 @@ struct RootView: View {
 
                 TabView(selection: $selectedTab) {
                     DashboardView(
-                        checkInMode: $checkInMode,
-                        onOpenAI: openAI
+                        onCheckIn: { checkInPresentation = .categories(.now, .now) },
+                        onOpenAI: openAI,
+                        onCompanionCheckIn: {
+                            isCompanionCheckIn = true
+                            checkInPresentation = .categories(.now, .now)
+                        },
+                        isActive: selectedTab == 0 && !showingAI
+                            && checkInPresentation == nil && successKind == nil && scoreAlert == nil
                     )
                         .tag(0)
                         .tabItem { Label("今天", systemImage: "circle.grid.2x2.fill") }
@@ -34,15 +60,19 @@ struct RootView: View {
                         .tag(1)
                         .tabItem { Label("趋势", systemImage: "chart.xyaxis.line") }
 
-                    HistoryView(checkInMode: $checkInMode)
+                    HistoryView(onCheckIn: { checkInPresentation = .categories(.past, .now) })
                         .tag(2)
                         .tabItem { Label("历史", systemImage: "calendar") }
+
+                    FriendsView()
+                        .tag(4)
+                        .tabItem { Label("好友", systemImage: "person.2") }
 
                     SettingsView()
                         .tag(3)
                         .tabItem { Label("设置", systemImage: "slider.horizontal.3") }
                 }
-                .tint(.cyan)
+                .tint(.flyMeAccent)
                 .tabBarMinimizeBehavior(.never)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -54,26 +84,75 @@ struct RootView: View {
         .overlay {
             scoreCareOverlay
         }
-        .sheet(item: $checkInMode, onDismiss: {
-            guard let pendingSuccessKind else { return }
-            self.pendingSuccessKind = nil
-            withAnimation(.easeIn(duration: 0.25)) {
-                successKind = pendingSuccessKind
-            }
-        }) { mode in
-            CheckInSheet(mode: mode) { kind, alert in
-                pendingSuccessKind = kind
-                pendingScoreAlert = alert
-                checkInMode = nil
-            }
-                .presentationDetents([.large])
-                .presentationBackground(.ultraThinMaterial)
+        .sheet(item: $checkInPresentation, onDismiss: presentNextCheckInSheet) { presentation in
+            checkInSheet(presentation)
+                .presentationBackground {
+                    Color(red: 0.036, green: 0.041, blue: 0.071)
+                        .overlay {
+                            LinearGradient(
+                                colors: [Color(red: 0.09, green: 0.10, blue: 0.17), .clear],
+                                startPoint: .topTrailing, endPoint: .bottomLeading
+                            )
+                        }
+                }
         }
-        .fullScreenCover(isPresented: $showingAI) {
-            AIView(
-                onReturnHome: closeAI
-            )
+        .sensoryFeedback(.success, trigger: saveFeedback) { _, _ in haptics }
+        .fullScreenCover(isPresented: $showingAI, onDismiss: showPetCheckIn) {
+            AIView(onReturnHome: closeAI) { entry in
+                pendingPetCheckIn = entry
+                pendingPetCheckInFromCompanion = false
+            }
         }
+    }
+
+    @ViewBuilder
+    private func checkInSheet(_ presentation: CheckInPresentation) -> some View {
+        switch presentation {
+        case let .categories(mode, date):
+            CheckInSheet(mode: mode, date: date) { kind, selectedDate in
+                if kind == .masturbation {
+                    replaceCheckInSheet(with: .masturbation(mode, selectedDate))
+                } else {
+                    record(kind, mode: mode, date: selectedDate)
+                }
+            }
+        case let .masturbation(mode, date):
+            MasturbationChoiceView {
+                replaceCheckInSheet(with: .categories(mode, date))
+            } onSelect: { subtype in
+                record(.masturbation, mode: mode, date: date, subtype: subtype)
+            }
+        }
+    }
+
+    private func replaceCheckInSheet(with presentation: CheckInPresentation) {
+        guard nextCheckInPresentation == nil else { return }
+        nextCheckInPresentation = presentation
+        checkInPresentation = nil
+    }
+
+    private func presentNextCheckInSheet() {
+        guard let nextCheckInPresentation else {
+            isCompanionCheckIn = false
+            return
+        }
+        self.nextCheckInPresentation = nil
+        checkInPresentation = nextCheckInPresentation
+    }
+
+    private func record(_ kind: CheckInKind, mode: CheckInMode, date: Date, subtype: MasturbationSubtype? = nil) {
+        guard checkInPresentation != nil else { return }
+        let entry = CheckIn(kind: kind, date: mode == .now ? .now : date, subtype: subtype)
+        let alert = store.add([entry])
+        if mode == .now {
+            locationStore.capture(for: entry, account: store.activeCloudKey)
+            pendingPetCheckIn = entry
+            pendingPetCheckInFromCompanion = isCompanionCheckIn
+        }
+        isCompanionCheckIn = false
+        saveFeedback += 1
+        presentCheckInSuccess(kind: kind, alert: alert)
+        checkInPresentation = nil
     }
 
     @ViewBuilder
@@ -96,6 +175,7 @@ struct RootView: View {
                 withAnimation(.easeOut(duration: 0.22)) {
                     self.scoreAlert = nil
                 }
+                showPetCheckIn()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
@@ -118,11 +198,19 @@ struct RootView: View {
         withAnimation(.easeOut(duration: 0.25)) {
             successKind = nil
         }
-        guard let pendingScoreAlert else { return }
+        guard let pendingScoreAlert else { showPetCheckIn(); return }
         self.pendingScoreAlert = nil
         withAnimation(.easeIn(duration: 0.3).delay(0.15)) {
             scoreAlert = pendingScoreAlert
         }
+    }
+
+    private func showPetCheckIn() {
+        guard let entry = pendingPetCheckIn else { return }
+        pendingPetCheckIn = nil
+        let rhythm = store.companionRhythm(since: companion.wallet.firstDay)
+        companion.announceCheckIn(entry, withCompanion: pendingPetCheckInFromCompanion,
+                                  disruption: rhythm.todayDisruption == entry.date)
     }
 
     private func presentCheckInSuccess(kind: CheckInKind, alert: ScoreAlert?) {
@@ -135,43 +223,98 @@ struct RootView: View {
 
 struct DashboardView: View {
     @Environment(CheckInStore.self) private var store
-    @Binding var checkInMode: CheckInMode?
+    @Environment(CompanionStore.self) private var companion
+    let onCheckIn: () -> Void
     let onOpenAI: () -> Void
+    let onCompanionCheckIn: () -> Void
+    let isActive: Bool
+    @AppStorage("displayName") private var displayName = ""
+    @ScaledMetric(relativeTo: .largeTitle) private var scoreSize = 44.0
     @State private var appeared = false
     @State private var isScrolled = false
     @State private var showingScoreDetails = false
+    @State private var showingCompanionShop = false
+    @State private var showingCompanionModel = false
+    @State private var composing = false
+    @State private var coolingDown: CheckIn?
+
+    private var petVisible: Bool {
+        isActive && !showingCompanionShop && !showingScoreDetails && !showingCompanionModel && coolingDown == nil
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    PageHeader(
-                        title: greeting,
-                        subtitle: "今天也把主动权留给自己"
-                    )
-                    hero
-                    aiEntry
-                    quickAction
-                    recent
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 18) {
+                        TimelineView(.everyMinute) { context in
+                            PageHeader(title: Self.greeting(at: context.date, name: displayName))
+                        }
+                        hero
+                        PageActions {
+                            PageAction(title: "记录此刻", symbol: "plus", prominent: true, action: onCheckIn)
+                            PageAction(title: "智能助手", symbol: "sparkles", prominent: true,
+                                       accent: Color(red: 0.47, green: 0.83, blue: 0.74), action: onOpenAI)
+                        }
+                        CompanionCard(
+                            onShop: { showingCompanionShop = true },
+                            onChat: {
+                                if !composing { companion.askToChat() }
+                            },
+                            onCheckIn: onCompanionCheckIn
+                        )
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 110)
+                    .opacity(appeared ? 1 : 0)
+                    .offset(y: appeared ? 0 : 16)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 110)
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 16)
+                .scrollIndicators(.hidden)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.y + geometry.contentInsets.top > 10
+                } action: { _, newValue in
+                    isScrolled = newValue
+                }
+                .overlay(alignment: .top) {
+                    TopStatusBarBlur(isVisible: isScrolled)
+                }
+                .background(.clear)
+                .overlay {
+                    CompanionPetOverlay(
+                        isActive: petVisible,
+                        isComposing: composing,
+                        onStartChat: { composing = true },
+                        onCooldown: { coolingDown = companion.coolDownEntry(in: store.entries) }
+                    )
+                }
+                if petVisible && composing {
+                    CompanionInlineComposer(
+                        onClose: { composing = false },
+                        onSettings: { showingCompanionModel = true }
+                    )
+                }
             }
-            .scrollIndicators(.hidden)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > 10
-            } action: { _, newValue in
-                isScrolled = newValue
+            .onChange(of: petVisible) { _, visible in
+                if !visible {
+                    if !showingCompanionModel { composing = false }
+                    if companion.bubble?.action == .chatInvitation { companion.clearBubble() }
+                }
             }
-            .overlay(alignment: .top) {
-                TopStatusBarBlur(isVisible: isScrolled)
-            }
-            .background(.clear)
             .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 withAnimation(.easeOut(duration: 0.6)) { appeared = true }
+            }
+            .sheet(isPresented: $showingCompanionShop, onDismiss: companion.refreshBubbleOnReturn) {
+                CompanionShopView()
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showingCompanionModel) {
+                AISettingsView(companionVoice: companion.voiceSettings)
+                    .environment(companion.modelSettings)
+            }
+            .sheet(item: $coolingDown, onDismiss: companion.refreshBubbleOnReturn) { entry in
+                CompanionCooldownView(entry: entry)
+                    .presentationDetents([.medium])
             }
             .sheet(isPresented: $showingScoreDetails) {
                 ScoreExplanationView()
@@ -181,180 +324,97 @@ struct DashboardView: View {
         }
     }
 
-    private var greeting: String {
-        let hour = Calendar.current.component(.hour, from: .now)
-        return hour < 12 ? "早上好" : hour < 18 ? "下午好" : "晚上好"
+    static func greeting(at date: Date, name: String, calendar: Calendar = .autoupdatingCurrent) -> String {
+        let hour = calendar.component(.hour, from: date)
+        let salutation: String
+        switch hour {
+        case 5..<12: salutation = "早上好"
+        case 12..<18: salutation = "下午好"
+        default: salutation = "晚上好"
+        }
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? salutation : "\(salutation)，\(name)"
     }
 
     private var hero: some View {
-        GlassCard {
-            VStack(spacing: 18) {
-                HStack(spacing: 22) {
-                    Button {
-                        showingScoreDetails = true
-                    } label: {
-                        ScoreRing(score: store.score)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("查看自律指数计算方式")
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text("此刻，保持清醒")
-                            .font(.title3.weight(.semibold))
-                        Text(store.encouragement)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Label(store.scoreBand.title, systemImage: store.scoreBand.symbol)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(store.scoreBand.tint)
-                    }
-                }
+        let score = store.score
+        let band = ScoreBand.band(for: score)
+        return GlassCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    showingScoreDetails = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label("自律指数", systemImage: "gauge.with.needle")
+                                .font(.headline)
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
 
-                HStack(spacing: 8) {
-                    MetricPill(value: "\(store.stableDays) 天", label: "稳定节奏", symbol: "sparkles")
-                    MetricPill(value: "\(store.redirectRate)%", label: "成功转移", symbol: "arrow.trianglehead.2.clockwise")
-                }
-            }
-        }
-    }
-
-    private var aiEntry: some View {
-        Button(action: onOpenAI) {
-            HStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(.cyan.opacity(0.16))
-                        .frame(width: 48, height: 48)
-                    Image(systemName: "sparkles")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.cyan)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("智能助手")
-                        .font(.headline)
-                    Text("总结趋势、给建议，也能帮你补记")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.58))
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity)
-            .glassEffect(.regular.tint(.cyan.opacity(0.08)).interactive(), in: .rect(cornerRadius: 24))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("打开智能助手")
-    }
-
-    private var quickAction: some View {
-        Button {
-            checkInMode = .now
-        } label: {
-            HStack {
-                ZStack {
-                    Circle()
-                        .fill(.white.opacity(0.14))
-                        .frame(width: 48, height: 48)
-                    Image(systemName: "plus")
-                        .font(.title3.weight(.semibold))
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("记录此刻").font(.headline)
-                    Text("诚实记录，不做评判").font(.caption).foregroundStyle(.white.opacity(0.7))
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.65))
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity)
-            .foregroundStyle(.white)
-            .background(
-                LinearGradient(colors: [.purple.opacity(0.72), .cyan.opacity(0.48)], startPoint: .leading, endPoint: .trailing),
-                in: .rect(cornerRadius: 24)
-            )
-            .shadow(color: .purple.opacity(0.3), radius: 20, y: 8)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var recent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("最近记录").font(.title3.weight(.semibold))
-                Spacer()
-                Text("仅存于本机").font(.caption).foregroundStyle(.secondary)
-            }
-
-            if store.recentEntries.isEmpty {
-                ContentUnavailableView("还没有记录", systemImage: "leaf", description: Text("从一次诚实的记录开始。"))
-                    .frame(height: 220)
-                    .premiumSurface()
-            } else {
-                GlassCard {
-                    VStack(spacing: 0) {
-                        ForEach(store.recentEntries.prefix(6)) { entry in
-                            EntryRow(entry: entry)
-                            if entry.id != store.recentEntries.prefix(6).last?.id {
-                                Divider().opacity(0.16).padding(.leading, 48)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(alignment: .firstTextBaseline) {
+                                scoreValue(score)
+                                Spacer(minLength: 8)
+                                scoreBandLabel(band)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                scoreValue(score)
+                                scoreBandLabel(band)
                             }
                         }
+
+                        Gauge(value: Double(score), in: 0...100) {
+                            EmptyView()
+                        }
+                        .gaugeStyle(.accessoryLinearCapacity)
+                        .tint(band.tint)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("自律指数")
+                .accessibilityValue("\(score) 分，\(band.title)")
+                .accessibilityHint("查看评分明细")
+
+                Divider()
+                HStack(alignment: .top) {
+                    scoreMetric("稳定节奏", value: "\(store.stableDays) 天")
+                    scoreMetric("成功转移率", value: "\(store.redirectRate)%")
                 }
             }
         }
     }
-}
 
-struct EntryRow: View {
-    @Environment(CheckInStore.self) private var store
-    @AppStorage("discreetMode") private var discreetMode = true
-    let entry: CheckIn
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: displaySymbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(displayTint)
-                .frame(width: 36, height: 36)
-                .background(displayTint.opacity(0.14), in: .circle)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.kind.displayTitle(discreetMode: discreetMode))
-                    .font(.subheadline.weight(.medium))
-                Text(entry.date.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption2).foregroundStyle(.secondary)
-                if !entry.note.isEmpty {
-                    Text(entry.note)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
-            Spacer()
-        }
-        .padding(.vertical, 10)
-        .contextMenu {
-            Button("删除记录", systemImage: "trash", role: .destructive) {
-                store.delete(entry)
-            }
+    private func scoreValue(_ score: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(score.formatted())
+                .font(.system(size: scoreSize, weight: .semibold, design: .rounded).monospacedDigit())
+                .contentTransition(.numericText())
+            Text("/ 100")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
     }
 
-    private var displaySymbol: String {
-        entry.kind.displaySymbol(discreetMode: discreetMode)
+    private func scoreBandLabel(_ band: ScoreBand) -> some View {
+        Label(band.title, systemImage: band.symbol)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(band.tint)
+            .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var displayTint: Color {
-        entry.kind.displayTint(discreetMode: discreetMode)
+    private func scoreMetric(_ title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.headline.monospacedDigit())
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
-
 }
 
 struct ScoreExplanationView: View {
@@ -363,39 +423,21 @@ struct ScoreExplanationView: View {
     @AppStorage("discreetMode") private var discreetMode = true
 
     var body: some View {
+        let breakdown = store.scoreBreakdown
+        let currentBand = ScoreBand.band(for: breakdown.score)
+
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
                     GlassCard {
-                        VStack(alignment: .leading, spacing: 16) {
-                            HStack(alignment: .center, spacing: 18) {
-                                ScoreRing(score: store.score)
-                                VStack(alignment: .leading, spacing: 6) {
-                                    Text("你的当前指数")
-                                        .font(.title3.weight(.semibold))
-                                    Text("\(store.score) / 100")
-                                        .font(.headline.monospacedDigit())
-                                        .foregroundStyle(.cyan)
-                                }
-                            }
-                            Text("用于观察近 14 天的自律节奏，不是对你的评价，也不代表医学结论。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-
-                    GlassCard {
                         VStack(alignment: .leading, spacing: 14) {
-                            Text("当前分数如何得出").font(.title3.weight(.semibold))
-                            formulaRow("基础分", formatted(store.baseScore), .cyan)
-                            formulaRow("近 14 天动态影响", signed(store.recentAdjustment), store.recentAdjustment >= 0 ? .mint : .orange)
-                            formulaRow("稳定节奏奖励", "+\(formatted(store.stableBonus))", .purple)
+                            Text("评分明细").font(.title3.weight(.semibold))
+                            formulaRow("基础分", ScoreBreakdown.baseScore.formatted(), .cyan)
+                            formulaRow("成功转移", signed(breakdown.redirectionSupport), .mint)
+                            formulaRow(takeoffLabel, signed(breakdown.takeoffAdjustment), breakdown.takeoffAdjustment < 0 ? .orange : .mint)
+                            formulaRow(contentLabel, signed(-breakdown.explicitContentImpact), .orange)
                             Divider().opacity(0.18)
-                            formulaRow("最终结果", "\(store.score)", .white)
-                            Text("越近的记录影响越大；同日重复负向记录会逐步增加影响；低谷期成功转移会获得额外恢复。结果限制在 0 至 100 分。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            formulaRow("当前分数", "\(breakdown.score) / 100", .white)
                         }
                     }
 
@@ -415,7 +457,7 @@ struct ScoreExplanationView: View {
                                             .foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    if band == store.scoreBand {
+                                    if band == currentBand {
                                         Text("当前")
                                             .font(.caption.weight(.semibold))
                                             .foregroundStyle(band.tint)
@@ -427,13 +469,12 @@ struct ScoreExplanationView: View {
 
                     GlassCard {
                         VStack(alignment: .leading, spacing: 13) {
-                            Text("每次记录的影响").font(.title3.weight(.semibold))
-                            weightRow(.redirected)
-                            weightRow(.urge)
-                            weightRow(.masturbation)
-                            weightRow(.explicitContent)
-                            weightRow(.intimacy)
-                            weightRow(.nocturnalEmission)
+                            Text("怎样计分").font(.title3.weight(.semibold))
+                            ruleRow("近 \(ScoreBreakdown.windowDays) 天", "越早的记录影响越小。")
+                            ruleRow(takeoffLabel, "首次计 0 分。间隔约 \(ScoreBreakdown.takeoffGapHours) 小时以上，且 \(ScoreBreakdown.takeoffWindowDays) 天内不超过 \(ScoreBreakdown.takeoffLimit) 次，可加分。过密则逐步扣分。")
+                            ruleRow(contentLabel, "同日重复的影响递减，多天反复记录影响更大。")
+                            ruleRow("成功转移", "每日可加分，同日重复加分递减。")
+                            ruleRow("只做记录", categoryNames([.urge, .intimacy, .nocturnalEmission]))
                         }
                     }
                 }
@@ -461,103 +502,117 @@ struct ScoreExplanationView: View {
         }
     }
 
-    private func weightRow(_ kind: CheckInKind) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: kind.displaySymbol(discreetMode: discreetMode))
-                .foregroundStyle(kind.displayTint(discreetMode: discreetMode))
-                .frame(width: 28)
-            Text(kind.displayTitle(discreetMode: discreetMode, coded: true))
-            Spacer()
-            Text(kind.scoreWeight == 0 ? "不影响" : signed(kind.scoreWeight))
-                .font(.subheadline.weight(.semibold).monospacedDigit())
-                .foregroundStyle(kind.scoreWeight > 0 ? .mint : kind.scoreWeight < 0 ? .orange : .secondary)
+    private func ruleRow(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.subheadline.weight(.semibold))
+            Text(detail).font(.subheadline).foregroundStyle(.secondary)
         }
     }
 
-    private func signed(_ value: Double) -> String {
-        value >= 0 ? "+\(formatted(value))" : formatted(value)
+    private func categoryNames(_ kinds: [CheckInKind]) -> String {
+        kinds.map { $0.displayTitle(discreetMode: discreetMode, coded: true) }.joined(separator: "、")
     }
 
-    private func formatted(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(value.rounded() == value ? 0 : 1)))
+    private var takeoffLabel: String { discreetMode ? "\(categoryNames([.masturbation]))节奏" : "起飞节奏" }
+    private var contentLabel: String { categoryNames([.explicitContent]) }
+
+    private func signed(_ value: Double) -> String {
+        guard value != 0 else { return "0" }
+        return value.formatted(.number.sign(strategy: .always()).precision(.fractionLength(0...1)))
     }
 }
 
-struct CheckInSheet: View {
-    @Environment(CheckInStore.self) private var store
+private struct CheckInSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var saved = false
-    @State private var selectedDate = Date.now
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("discreetMode") private var discreetMode = true
-    @AppStorage("haptics") private var haptics = true
+    @ScaledMetric(relativeTo: .headline) private var categoryHeight = 96.0
+    @ScaledMetric(relativeTo: .title2) private var categoryIconSize = 44.0
+    @State private var selectedDate: Date
+    @State private var menuHeight: CGFloat?
     let mode: CheckInMode
-    let onRecorded: (CheckInKind, ScoreAlert?) -> Void
+    let onSelect: (CheckInKind, Date) -> Void
+
+    init(mode: CheckInMode, date: Date, onSelect: @escaping (CheckInKind, Date) -> Void) {
+        self.mode = mode
+        _selectedDate = State(initialValue: date)
+        self.onSelect = onSelect
+    }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text("发生了什么？")
-                            .font(.largeTitle.weight(.semibold))
-                        Text(mode == .now ? "记录此刻，不做评判。" : "补记过去，完善你的记录。")
-                            .foregroundStyle(.secondary)
-                    }
+        checkInForm
+            .presentationDetents([.height(menuHeight ?? (mode == .now ? 420 : 500))])
+    }
 
-                    if mode == .past {
-                        DatePicker(
-                            "记录时间",
-                            selection: $selectedDate,
-                            in: ...Date.now,
-                            displayedComponents: [.date, .hourAndMinute]
-                        )
-                        .font(.subheadline.weight(.medium))
-                        .padding(14)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 20))
-                    }
+    private var checkInForm: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 12) {
+                    Text(mode == .now ? "记录" : "补记")
+                        .font(.largeTitle.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("取消记录", systemImage: "xmark") { dismiss() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.large)
+                }
 
-                    LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 12) {
+                if mode == .past {
+                    DatePicker(
+                        "记录时间",
+                        selection: $selectedDate,
+                        in: ...Date.now,
+                        displayedComponents: [.date, .hourAndMinute]
+                    )
+                    .font(.subheadline.weight(.medium))
+                    .padding(14)
+                    .background(.thinMaterial, in: .rect(cornerRadius: 18))
+                }
+
+                GlassEffectContainer(spacing: 8) {
+                    let columns = Array(repeating: GridItem(.flexible(), spacing: 12),
+                                        count: typeSize.isAccessibilitySize ? 1 : 2)
+                    LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(CheckInKind.allCases) { kind in
                             kindButton(kind)
                         }
                     }
-
-                }
-                .padding(20)
-            }
-            .scrollIndicators(.hidden)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
                 }
             }
-            .sensoryFeedback(.success, trigger: saved) { _, _ in haptics }
+            .padding(20)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { newHeight in
+                if newHeight > 0 { menuHeight = newHeight }
+            }
         }
+        .scrollIndicators(.hidden)
     }
 
     private func kindButton(_ kind: CheckInKind) -> some View {
-        Button {
-            let alert = store.add(kind, date: mode == .now ? .now : selectedDate)
-            saved.toggle()
-            onRecorded(kind, alert)
+        let tint = kind.displayTint(discreetMode: discreetMode)
+        return Button {
+            onSelect(kind, selectedDate)
         } label: {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(spacing: 8) {
                 Image(systemName: kind.displaySymbol(discreetMode: discreetMode))
                     .font(.title2.weight(.semibold))
-                    .foregroundStyle(kind.displayTint(discreetMode: discreetMode))
-                    .frame(width: 44, height: 44)
-                    .background(kind.displayTint(discreetMode: discreetMode).opacity(0.14), in: .circle)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(kind.displayTitle(discreetMode: discreetMode, coded: true)).font(.headline)
-                    Text(kind.displaySubtitle(discreetMode: discreetMode)).font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
+                    .foregroundStyle(tint)
+                    .frame(width: categoryIconSize, height: categoryIconSize)
+                    .accessibilityHidden(true)
+                Text(kind.displayTitle(discreetMode: discreetMode, coded: true))
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, minHeight: 148, alignment: .leading)
-            .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)
+            .frame(height: categoryHeight)
+            .glassEffect(.clear.interactive(), in: .rect(cornerRadius: 22))
+            .contentShape(.rect(cornerRadius: 22))
         }
         .buttonStyle(.plain)
+        .foregroundStyle(.primary)
     }
 }
 
@@ -571,37 +626,26 @@ struct InsightsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
-                    PageHeader(
-                        title: "趋势",
-                        subtitle: "理解规律，比追逐完美更重要"
-                    )
+                LazyVStack(spacing: 18) {
+                    PageHeader(title: "趋势")
 
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("查看范围")
-                                .font(.headline)
-                            Picker("时间范围", selection: $range) {
-                                ForEach(TrendRange.allCases) { item in
-                                    Text(item.rawValue).tag(item)
-                                }
-                            }
-                            .pickerStyle(.segmented)
+                    DisciplineMapCard()
+
+                    Picker("时间范围", selection: $range) {
+                        ForEach(TrendRange.allCases) { item in
+                            Text(item.rawValue).tag(item)
                         }
                     }
+                    .pickerStyle(.segmented)
 
                     GlassCard {
                         VStack(alignment: .leading, spacing: 20) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("记录次数趋势")
-                                    .font(.title3.weight(.semibold))
-                                Text("选择需要比较的记录类型，纵轴直接显示\(range.bucketLabel)真实次数。")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text("记录次数")
+                                .font(.title3.weight(.semibold))
                             LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 9) {
+                                let totals = store.trendTotals(range: range)
                                 ForEach(TrendMetric.allCases) { metric in
-                                    metricToggle(metric)
+                                    metricToggle(metric, count: totals[metric.kind, default: 0])
                                 }
                             }
 
@@ -611,26 +655,13 @@ struct InsightsView: View {
                                 .animation(.spring(duration: 0.65, bounce: 0.14), value: range)
                                 .animation(.spring(duration: 0.55, bounce: 0.12), value: selectedMetrics)
 
-                            HStack(alignment: .top, spacing: 8) {
-                                Image(systemName: "info.circle")
-                                    .foregroundStyle(.cyan)
-                                Text("曲线高度就是实际次数，指标标签显示当前范围内的累计次数。")
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
                         }
                     }
 
                     GlassCard {
                         VStack(alignment: .leading, spacing: 16) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("自律得分趋势")
-                                    .font(.title3.weight(.semibold))
-                                Text("独立使用百分制展示，不与记录次数混合。")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text("自律指数")
+                                .font(.title3.weight(.semibold))
                             ScoreTrendChartView(points: scoreTrendPoints, range: range)
                                 .id(range)
                                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
@@ -643,14 +674,10 @@ struct InsightsView: View {
                             Text("本周洞察").font(.title3.weight(.semibold))
                             insightRow("稳定节奏", "\(store.stableDays) 天", "sparkles", .cyan)
                             insightRow("冲动转移率", "\(store.redirectRate)%", "wind", .mint)
-                            insightRow("本周记录", "\(store.weekly.reduce(0) { $0 + $1.count }) 次", "square.and.pencil", .purple)
+                            insightRow("本周记录", "\(store.weeklyCount) 次", "square.and.pencil", .purple)
                         }
                     }
 
-                    Text(discreetMode ? "分数用于观察趋势，不代表医学或心理诊断。私密中性记录不会降低分数。" : "分数用于观察趋势，不代表医学或心理诊断。亲密行为与遗精不会降低分数。")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 20)
                 }
                 .padding(16)
                 .padding(.bottom, 110)
@@ -676,7 +703,7 @@ struct InsightsView: View {
         store.scoreTrendPoints(range: range)
     }
 
-    private func metricToggle(_ metric: TrendMetric) -> some View {
+    private func metricToggle(_ metric: TrendMetric, count: Int) -> some View {
         let selected = selectedMetrics.contains(metric)
         return Button {
             withAnimation(.spring(duration: 0.5, bounce: 0.18)) {
@@ -692,14 +719,14 @@ struct InsightsView: View {
                 Image(systemName: selected ? "checkmark.circle.fill" : metric.displaySymbol(discreetMode: discreetMode))
                     .foregroundStyle(metric.displayTint(discreetMode: discreetMode))
                     .contentTransition(.symbolEffect(.replace))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(metric.displayTitle(discreetMode: discreetMode))
-                        .font(.caption.weight(.semibold))
-                    Text("累计 \(store.trendTotal(for: metric, range: range)) 次")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
-                }
+                Text(metric.displayTitle(discreetMode: discreetMode))
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
+                Text(count.formatted())
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10)
             .frame(height: 48)
@@ -711,6 +738,7 @@ struct InsightsView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(selected ? "取消显示" : "显示")\(metric.displayTitle(discreetMode: discreetMode))趋势")
+        .accessibilityValue("\(count) 次")
     }
 
     private func insightRow(_ title: String, _ value: String, _ symbol: String, _ color: Color) -> some View {
@@ -801,484 +829,17 @@ private struct ScoreTrendChartView: View {
     }
 }
 
-struct HistoryView: View {
-    @Environment(CheckInStore.self) private var store
-    @Binding var checkInMode: CheckInMode?
-    @AppStorage("discreetMode") private var discreetMode = true
-    @State private var selectedDate = Date.now
-    @State private var selectedHeatmapKind = CheckInKind.masturbation
-    @State private var showingRecordManager = false
-    @State private var isScrolled = false
-
-    private let heatmapColumns = Array(repeating: GridItem(.flexible(), spacing: 7), count: 7)
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 18) {
-                    PageHeader(
-                        title: "历史",
-                        subtitle: "按日期回看过去的记录"
-                    ) {
-                        HStack(spacing: 8) {
-                            Button {
-                                showingRecordManager = true
-                            } label: {
-                                Image(systemName: "checklist")
-                                    .font(.headline)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.glass)
-                            .accessibilityLabel("管理所有历史记录")
-
-                            Button {
-                                checkInMode = .past
-                            } label: {
-                                Image(systemName: "calendar.badge.plus")
-                                    .font(.headline)
-                                    .frame(width: 44, height: 44)
-                            }
-                            .buttonStyle(.glass)
-                            .accessibilityLabel("补记过去记录")
-                        }
-                    }
-
-                    summary
-                    heatmap
-                    dayBrowser
-                    distribution
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 110)
-            }
-            .scrollIndicators(.hidden)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.contentInsets.top > 10
-            } action: { _, newValue in
-                isScrolled = newValue
-            }
-            .overlay(alignment: .top) {
-                TopStatusBarBlur(isVisible: isScrolled)
-            }
-            .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showingRecordManager) {
-                RecordManagerView()
-                    .presentationDetents([.large])
-                    .presentationBackground(.ultraThinMaterial)
-            }
-        }
-    }
-
-    private var summary: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
-                historyMetric("\(store.entries.count)", "全部记录", "tray.full.fill", .purple)
-                historyMetric("\(store.recordedDays)", "记录天数", "calendar", .cyan)
-                historyMetric("\(store.redirectRate)%", "转移率", "wind", .mint)
-            }
-        }
-    }
-
-    private func historyMetric(_ value: String, _ label: String, _ symbol: String, _ color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol)
-                .foregroundStyle(color)
-            Text(value)
-                .font(.title2.weight(.semibold).monospacedDigit())
-            Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
-    }
-
-    private var heatmap: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("最近 35 天 · \(heatmapMetricTitle)").font(.title3.weight(.semibold))
-                    Text("选择一个指标，查看它每天出现的次数。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(CheckInKind.allCases) { kind in
-                            Button {
-                                withAnimation(.spring(duration: 0.4, bounce: 0.18)) {
-                                    selectedHeatmapKind = kind
-                                }
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: heatmapChipSymbol(for: kind))
-                                    Text(heatmapChipTitle(for: kind))
-                                }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(selectedHeatmapKind == kind ? .white : .secondary)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 9)
-                                .background(
-                                    kind.tint.opacity(selectedHeatmapKind == kind ? 0.3 : 0.06),
-                                    in: .capsule
-                                )
-                                .overlay {
-                                    Capsule()
-                                        .stroke(kind.tint.opacity(selectedHeatmapKind == kind ? 0.7 : 0.12))
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
-
-                HStack {
-                    Text(heatmapDateRange)
-                    Spacer()
-                    Label("从左到右，再到下一行", systemImage: "arrow.turn.down.right")
-                }
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
-
-                LazyVGrid(columns: heatmapColumns, spacing: 7) {
-                    ForEach(Array(heatmapDays.prefix(7))) { day in
-                        Text(day.date.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "zh_CN"))))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                    }
-                }
-
-                LazyVGrid(columns: heatmapColumns, spacing: 7) {
-                    ForEach(heatmapDays) { day in
-                        RoundedRectangle(cornerRadius: 7)
-                            .fill(heatColor(day.count))
-                            .aspectRatio(1, contentMode: .fit)
-                            .overlay {
-                                if Calendar.current.isDateInToday(day.date) {
-                                    RoundedRectangle(cornerRadius: 7)
-                                        .stroke(.white.opacity(0.8), lineWidth: 1)
-                                }
-                            }
-                            .overlay {
-                                Text(day.date.formatted(.dateTime.day()))
-                                    .font(.system(size: 8, weight: .semibold))
-                                    .foregroundStyle(day.count > 0 ? .white : .secondary.opacity(0.75))
-                            }
-                            .accessibilityLabel("\(day.date.formatted(date: .abbreviated, time: .omitted))，\(heatmapMetricTitle) \(day.count) 次")
-                    }
-                }
-
-                HStack(spacing: 12) {
-                    heatLegend(0, "无记录")
-                    heatLegend(1, "1 次")
-                    heatLegend(2, "2 次")
-                    heatLegend(3, "3 次及以上")
-                }
-            }
-        }
-    }
-
-    private func heatLegend(_ count: Int, _ label: String) -> some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 4)
-                .fill(heatColor(count))
-                .frame(width: 13, height: 13)
-            Text(label)
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func heatColor(_ count: Int) -> Color {
-        switch count {
-        case 0: .white.opacity(0.055)
-        case 1: selectedHeatmapKind.displayTint(discreetMode: discreetMode).opacity(0.32)
-        case 2: selectedHeatmapKind.displayTint(discreetMode: discreetMode).opacity(0.58)
-        default: selectedHeatmapKind.displayTint(discreetMode: discreetMode).opacity(0.9)
-        }
-    }
-
-    private var heatmapDays: [DaySummary] {
-        store.last35Days(for: selectedHeatmapKind)
-    }
-
-    private var heatmapMetricTitle: String {
-        selectedHeatmapKind.displayTitle(discreetMode: discreetMode)
-    }
-
-    private func heatmapChipTitle(for kind: CheckInKind) -> String {
-        kind.displayTitle(discreetMode: discreetMode, coded: true)
-    }
-
-    private func heatmapChipSymbol(for kind: CheckInKind) -> String {
-        kind.displaySymbol(discreetMode: discreetMode)
-    }
-
-    private var heatmapDateRange: String {
-        guard let first = heatmapDays.first?.date, let last = heatmapDays.last?.date else { return "" }
-        return "\(first.formatted(.dateTime.month().day())) → \(last.formatted(.dateTime.month().day()))"
-    }
-
-    private var distribution: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("记录类型分布").font(.title3.weight(.semibold))
-
-                if store.kindCounts.isEmpty {
-                    Text("开始记录后，这里会出现类型统计。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Chart(distributionItems) { item in
-                        BarMark(
-                            x: .value("次数", item.count),
-                            y: .value("类型", item.title)
-                        )
-                        .foregroundStyle(item.color.gradient)
-                        .cornerRadius(6)
-                        .annotation(position: .trailing) {
-                            Text("\(item.count)")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .chartXAxis(.hidden)
-                    .frame(height: CGFloat(max(150, store.kindCounts.count * 38)))
-                }
-            }
-        }
-    }
-
-    private var dayBrowser: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("按日期查看").font(.title3.weight(.semibold))
-                Spacer()
-                Button("今天") {
-                    withAnimation(.spring(duration: 0.4)) {
-                        selectedDate = .now
-                    }
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.glass)
-            }
-
-            DatePicker(
-                "选择日期",
-                selection: $selectedDate,
-                in: ...Date.now,
-                displayedComponents: .date
-            )
-            .datePickerStyle(.graphical)
-            .tint(.cyan)
-            .padding(12)
-            .glassEffect(.regular, in: .rect(cornerRadius: 28))
-
-            GlassCard {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(selectedDate.formatted(.dateTime.month(.wide).day().weekday(.wide)))
-                        .font(.headline)
-                        .padding(.bottom, 8)
-
-                    if selectedDayEntries.isEmpty {
-                        HStack(spacing: 12) {
-                            Image(systemName: "moon.zzz")
-                                .foregroundStyle(.cyan)
-                            Text("这一天没有记录")
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 18)
-                    } else {
-                        ForEach(selectedDayEntries) { entry in
-                            EntryRow(entry: entry)
-                            if entry.id != selectedDayEntries.last?.id {
-                                Divider().opacity(0.16).padding(.leading, 48)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var selectedDayEntries: [CheckIn] {
-        store.entries.filter { Calendar.current.isDate($0.date, inSameDayAs: selectedDate) }
-    }
-
-    private var distributionItems: [HistoryDistributionItem] {
-        let counts = store.kindCounts
-        if discreetMode {
-            let visible = counts
-                .filter { !$0.kind.isSensitive }
-                .map {
-                    HistoryDistributionItem(
-                        id: $0.kind.rawValue,
-                        title: $0.kind.displayTitle(discreetMode: discreetMode, coded: true),
-                        count: $0.count,
-                        color: $0.kind.displayTint(discreetMode: discreetMode)
-                    )
-                }
-            let privateCount = counts
-                .filter { $0.kind.isSensitive }
-                .reduce(0) { $0 + $1.count }
-            return privateCount > 0
-                ? visible + [HistoryDistributionItem(id: "private", title: "私密记录", count: privateCount, color: .purple)]
-                : visible
-        }
-        return counts.map {
-            HistoryDistributionItem(
-                id: $0.kind.rawValue,
-                title: $0.kind.displayTitle(discreetMode: discreetMode, coded: true),
-                count: $0.count,
-                color: $0.kind.displayTint(discreetMode: discreetMode)
-            )
-        }
-    }
-}
-
-private struct HistoryDistributionItem: Identifiable {
-    let id: String
-    let title: String
-    let count: Int
-    let color: Color
-}
-
-private struct RecordManagerView: View {
-    @Environment(CheckInStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @AppStorage("discreetMode") private var discreetMode = true
-    @State private var selectedIDs: Set<UUID> = []
-    @State private var confirmingDeletion = false
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if store.entries.isEmpty {
-                    ContentUnavailableView(
-                        "暂无历史记录",
-                        systemImage: "tray",
-                        description: Text("完成记录后，可以在这里集中管理。")
-                    )
-                } else {
-                    List {
-                        Section {
-                            ForEach(store.entries) { entry in
-                                Button {
-                                    toggle(entry.id)
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        Image(systemName: selectedIDs.contains(entry.id) ? "checkmark.circle.fill" : "circle")
-                                            .font(.title3)
-                                            .foregroundStyle(selectedIDs.contains(entry.id) ? entry.kind.tint : .secondary)
-
-                                        Image(systemName: displaySymbol(for: entry))
-                                            .foregroundStyle(displayTint(for: entry))
-                                            .frame(width: 30)
-
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(displayTitle(for: entry))
-                                                .font(.subheadline.weight(.medium))
-                                            Text(entry.date.formatted(date: .abbreviated, time: .shortened))
-                                                .font(.caption2)
-                                                .foregroundStyle(.secondary)
-                                        }
-
-                                        Spacer()
-                                    }
-                                    .contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        } header: {
-                            Text("共 \(store.entries.count) 条记录")
-                        } footer: {
-                            Text("选择记录后，可一次删除多条。删除无法撤销。")
-                        }
-                    }
-                    .scrollContentBackground(.hidden)
-                }
-            }
-            .navigationTitle("管理历史记录")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("完成") {
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(allSelected ? "取消全选" : "全选") {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            selectedIDs = allSelected ? [] : Set(store.entries.map(\.id))
-                        }
-                    }
-                    .disabled(store.entries.isEmpty)
-                }
-                ToolbarItem(placement: .bottomBar) {
-                    Button(role: .destructive) {
-                        confirmingDeletion = true
-                    } label: {
-                        Label(
-                            selectedIDs.isEmpty ? "选择要删除的记录" : "删除已选 \(selectedIDs.count) 条记录",
-                            systemImage: "trash.fill"
-                        )
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(.red)
-                    .disabled(selectedIDs.isEmpty)
-                }
-            }
-            .alert("删除已选记录？", isPresented: $confirmingDeletion) {
-                Button("取消", role: .cancel) {}
-                Button("删除 \(selectedIDs.count) 条", role: .destructive) {
-                    store.delete(ids: selectedIDs)
-                    selectedIDs.removeAll()
-                }
-            } message: {
-                Text("这些记录将被永久删除，此操作无法撤销。")
-            }
-        }
-    }
-
-    private var allSelected: Bool {
-        !store.entries.isEmpty && selectedIDs.count == store.entries.count
-    }
-
-    private func toggle(_ id: UUID) {
-        withAnimation(.easeInOut(duration: 0.18)) {
-            if selectedIDs.contains(id) {
-                selectedIDs.remove(id)
-            } else {
-                selectedIDs.insert(id)
-            }
-        }
-    }
-
-    private func displayTitle(for entry: CheckIn) -> String {
-        entry.kind.displayTitle(discreetMode: discreetMode)
-    }
-
-    private func displaySymbol(for entry: CheckIn) -> String {
-        entry.kind.displaySymbol(discreetMode: discreetMode)
-    }
-
-    private func displayTint(for entry: CheckIn) -> Color {
-        entry.kind.displayTint(discreetMode: discreetMode)
-    }
-}
-
 struct SettingsView: View {
     @Environment(CheckInStore.self) private var store
+    @Environment(CompanionStore.self) private var companion
+    @State private var showingCompanionSettings = false
+    @AppStorage("displayName") private var displayName = ""
     @AppStorage("discreetMode") private var discreetMode = true
     @AppStorage("haptics") private var haptics = true
     @AppStorage("soundEffects") private var soundEffects = true
     @State private var exportingBackup = false
     @State private var importingBackup = false
+    @State private var importInProgress = false
     @State private var backupMessage: String?
     @State private var isScrolled = false
 
@@ -1286,48 +847,49 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    PageHeader(
-                        title: "设置",
-                        subtitle: "你的记录，只属于你"
-                    )
+                    PageHeader(title: "设置")
+
+                    CloudAccountSettingsLink()
+
+                    Button {
+                        showingCompanionSettings = true
+                    } label: {
+                        GlassCard {
+                            HStack {
+                                settingLabel("虚拟人物大模型", symbol: "bubble.left.and.text.bubble.right")
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
 
                     GlassCard {
-                        VStack(alignment: .leading, spacing: 16) {
-                            Label("隐私优先", systemImage: "lock.shield.fill")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(.mint)
-                            Text("记录默认仅保存在这台设备上。你可以手动备份到私人 iCloud 云盘，应用不会建立账号或上传其他数据。")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                        LabeledContent {
+                            TextField("用户名", text: $displayName, prompt: Text("未设置"))
+                                .textContentType(.nickname)
+                                .multilineTextAlignment(.trailing)
+                                .submitLabel(.done)
+                                .onSubmit {
+                                    displayName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                }
+                        } label: {
+                            settingLabel("用户名", symbol: "person.crop.circle")
                         }
                     }
 
                     GlassCard {
                         VStack(alignment: .leading, spacing: 14) {
-                            Label("iCloud 云盘备份", systemImage: "icloud.fill")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(.cyan)
-                            Text("备份文件由你选择保存位置。选择 iCloud 云盘后，可以在重新安装或其他设备上恢复。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            settingLabel("手动备份与导入", symbol: "doc.on.doc")
+                                .font(.headline)
 
-                            HStack(spacing: 10) {
-                                Button {
-                                    exportingBackup = true
-                                } label: {
-                                    Label("备份记录", systemImage: "arrow.up.doc.fill")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.glassProminent)
-                                .tint(.cyan)
-
-                                Button {
-                                    importingBackup = true
-                                } label: {
-                                    Label("恢复备份", systemImage: "arrow.down.doc.fill")
-                                        .frame(maxWidth: .infinity)
-                                }
-                                .buttonStyle(.glass)
+                            PageActions {
+                                PageAction(title: "备份记录", symbol: "arrow.up.doc") { exportingBackup = true }
+                                    .disabled(importInProgress)
+                                PageAction(title: "导入记录", symbol: "arrow.down.doc") { importingBackup = true }
+                                    .disabled(importInProgress)
                             }
 
                             if let backupMessage {
@@ -1340,46 +902,16 @@ struct SettingsView: View {
 
                     GlassCard {
                         VStack(spacing: 0) {
-                            Toggle(isOn: $discreetMode) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Label("低调显示", systemImage: "eye.slash")
-                                    Text("隐藏首页、记录、历史、统计、智能助手上下文和成功反馈中的敏感名称")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .tint(.purple)
-                            .padding(.vertical, 12)
-                            Divider().opacity(0.16)
-                            Toggle(isOn: $haptics) {
-                                Label("触感反馈", systemImage: "hand.tap")
-                            }
-                            .tint(.cyan)
-                            .padding(.vertical, 12)
-                            Divider().opacity(0.16)
-                            Toggle(isOn: $soundEffects) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Label("成功音效", systemImage: "speaker.wave.2")
-                                    Text("记录成功时随全屏动效播放轻柔提示音")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .tint(.mint)
-                            .padding(.vertical, 12)
-                        }
-                    }
-
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("关于评分").font(.headline)
-                            Text(discreetMode ? "综合指数关注近 14 天规律，并根据时间远近、同日重复情况和成功转移动态调整。私密中性记录不会降低评分。" : "综合指数关注近 14 天规律，并根据时间远近、同日重复情况和成功转移动态调整。房事与遗精被视为中性记录，不会降低评分。")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                            settingToggle("低调显示", symbol: "eye.slash", value: $discreetMode)
+                            Divider()
+                            settingToggle("触感反馈", symbol: "hand.tap", value: $haptics)
+                            Divider()
+                            settingToggle("记录音效", symbol: "speaker.wave.2", value: $soundEffects)
                         }
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 108)
             }
             .scrollIndicators(.hidden)
             .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -1390,6 +922,7 @@ struct SettingsView: View {
             .overlay(alignment: .top) {
                 TopStatusBarBlur(isVisible: isScrolled)
             }
+            .navigationTitle("设置")
             .toolbar(.hidden, for: .navigationBar)
             .fileExporter(
                 isPresented: $exportingBackup,
@@ -1399,20 +932,101 @@ struct SettingsView: View {
             ) { result in
                 backupMessage = result.isSuccess ? "备份已保存" : "未能保存备份"
             }
-            .fileImporter(isPresented: $importingBackup, allowedContentTypes: [.json]) { result in
-                do {
-                    let url = try result.get()
-                    guard url.startAccessingSecurityScopedResource() else {
-                        backupMessage = "无法读取所选备份"
-                        return
-                    }
-                    defer { url.stopAccessingSecurityScopedResource() }
-                    try store.restoreBackup(from: Data(contentsOf: url))
-                    backupMessage = "备份已恢复并与本机记录合并"
-                } catch {
-                    backupMessage = "备份文件无法读取"
-                }
+        }
+        .sheet(isPresented: $showingCompanionSettings) {
+            AISettingsView(companionVoice: companion.voiceSettings)
+                .environment(companion.modelSettings)
+        }
+        .sheet(isPresented: $importingBackup) {
+            BackupFilePicker { result in
+                importingBackup = false
+                if let result { importBackup(result) }
             }
+        }
+    }
+
+    private func importBackup(_ result: Result<URL, CheckInImportError>) {
+        guard !importInProgress else { return }
+        guard case .success(let url) = result else {
+            backupMessage = CheckInImportError.unreadableFile.errorDescription
+            return
+        }
+
+        let destinationAccount = store.activeCloudKey
+        importInProgress = true
+        backupMessage = "正在导入…"
+        Task { @MainActor in
+            defer { importInProgress = false }
+            do {
+                let backup = try await CheckInImportResult.readCopy(from: url)
+                guard destinationAccount == store.activeCloudKey else {
+                    backupMessage = "账号已切换，请重新选择备份文件。"
+                    return
+                }
+                let added = store.restoreBackup(backup.entries)
+                let summary = added > 0 ? "已导入 \(added) 条记录" : "没有新增记录"
+                backupMessage = backup.skipped > 0
+                    ? "\(summary)，跳过 \(backup.skipped) 条无法识别的记录"
+                    : summary
+            } catch {
+                backupMessage = (error as? CheckInImportError)?.errorDescription
+                    ?? CheckInImportError.unreadableFile.errorDescription
+            }
+        }
+    }
+
+    private func settingLabel(_ title: String, symbol: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .frame(width: 24, alignment: .center)
+        }
+    }
+
+    private func settingToggle(_ title: String, symbol: String, value: Binding<Bool>) -> some View {
+        Toggle(isOn: value) {
+            settingLabel(title, symbol: symbol)
+        }
+        .toggleStyle(.switch)
+        .tint(.flyMeAccent)
+        .frame(minHeight: 48)
+    }
+}
+
+private struct BackupFilePicker: UIViewControllerRepresentable {
+    let onCompletion: (Result<URL, CheckInImportError>?) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        // Some file providers report .json backups as generic data.
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onCompletion: onCompletion)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onCompletion: (Result<URL, CheckInImportError>?) -> Void
+
+        init(onCompletion: @escaping (Result<URL, CheckInImportError>?) -> Void) {
+            self.onCompletion = onCompletion
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard let url = urls.first else {
+                onCompletion(.failure(.unreadableFile))
+                return
+            }
+            onCompletion(.success(url))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCompletion(nil)
         }
     }
 }

@@ -23,48 +23,12 @@ private struct ScreenWidthReader: UIViewRepresentable {
     }
 }
 
-private struct AIChatBackground: View {
-    var body: some View {
-        ZStack {
-            Color(hex: "070810")
-
-            LinearGradient(
-                colors: [
-                    Color(hex: "070810"),
-                    Color(hex: "08131A"),
-                    Color(hex: "0B0816")
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            RadialGradient(
-                colors: [.cyan.opacity(0.14), .cyan.opacity(0)],
-                center: .center,
-                startRadius: 0,
-                endRadius: 210
-            )
-            .frame(width: 420, height: 420)
-            .offset(x: -135, y: -260)
-
-            RadialGradient(
-                colors: [.purple.opacity(0.14), .purple.opacity(0)],
-                center: .center,
-                startRadius: 0,
-                endRadius: 230
-            )
-            .frame(width: 460, height: 460)
-            .offset(x: 155, y: 280)
-        }
-        .ignoresSafeArea()
-    }
-}
-
 struct AIView: View {
     @Environment(CheckInStore.self) private var store
     @Environment(AISettings.self) private var settings
     @Environment(AIConversationStore.self) private var conversations
     let onReturnHome: () -> Void
+    let onCheckInComplete: (CheckIn) -> Void
 
     @State private var input = ""
     @State private var isLoading = false
@@ -74,6 +38,7 @@ struct AIView: View {
     @State private var proposedCheckIns: [ProposedCheckIn] = []
     @State private var visibleScreenWidth: CGFloat?
     @State private var successKind: CheckInKind?
+    @State private var pendingPetCheckIn: CheckIn?
     @State private var pendingScoreAlert: ScoreAlert?
     @State private var scoreAlert: ScoreAlert?
     @AppStorage("discreetMode") private var discreetMode = true
@@ -81,7 +46,7 @@ struct AIView: View {
 
     var body: some View {
         ZStack {
-            AIChatBackground()
+            AuroraBackground()
 
             GeometryReader { geometry in
                 let contentWidth = min(geometry.size.width, visibleScreenWidth ?? geometry.size.width)
@@ -109,7 +74,6 @@ struct AIView: View {
                 visibleScreenWidth = width
             }
         }
-        .background(Color(hex: "070810").ignoresSafeArea())
         .sheet(isPresented: $showingSettings) {
             AISettingsView()
                 .presentationDetents([.large])
@@ -167,46 +131,29 @@ struct AIView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .center, spacing: 10) {
-                Text("智能助手")
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
-                    .tracking(-0.7)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .center, spacing: 10) {
+            Text("智能助手")
+                .font(.largeTitle.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
-                HStack(spacing: 5) {
-                    headerIconButton(symbol: "house.fill", label: "回到今天") {
-                        isInputFocused = false
-                        onReturnHome()
-                    }
-
-                    headerIconButton(symbol: "plus", label: "新对话") {
-                        newConversation()
-                    }
-
-                    headerIconButton(symbol: "clock.arrow.circlepath", label: "历史对话") {
-                        showingHistory = true
-                    }
-
-                    headerIconButton(symbol: "gearshape.fill", label: "智能助手设置") {
-                        showingSettings = true
-                    }
+            HStack(spacing: 5) {
+                headerIconButton(symbol: "house.fill", label: "回到今天") {
+                    isInputFocused = false
+                    onReturnHome()
                 }
-                .fixedSize(horizontal: true, vertical: false)
+                headerIconButton(symbol: "plus", label: "新对话") {
+                    newConversation()
+                }
+                headerIconButton(symbol: "clock.arrow.circlepath", label: "历史对话") {
+                    showingHistory = true
+                }
+                headerIconButton(symbol: "gearshape.fill", label: "智能助手设置") {
+                    showingSettings = true
+                }
             }
-
-            HStack(spacing: 9) {
-                Capsule()
-                    .fill(LinearGradient(colors: [.cyan, .purple], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: 28, height: 3)
-                Text("把趋势变成下一步行动")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.86)
-            }
+            .fixedSize(horizontal: true, vertical: false)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
@@ -231,9 +178,6 @@ struct AIView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 12) {
-                    if messages.isEmpty {
-                        welcome
-                    }
                     ForEach(messages) { message in
                         messageBubble(message)
                             .id(message.id)
@@ -242,14 +186,10 @@ struct AIView: View {
                         proposedRecordsCard
                     }
                     if isLoading {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                            Text("正在思考并整理回复…")
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 4)
+                        ProgressView()
+                            .accessibilityLabel("正在回复")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -267,22 +207,6 @@ struct AIView: View {
             .onChange(of: messages.count) {
                 guard let id = messages.last?.id else { return }
                 withAnimation { proxy.scrollTo(id, anchor: .bottom) }
-            }
-        }
-    }
-
-    private var welcome: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 11) {
-                Label("先从一句话开始", systemImage: "sparkles")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.cyan)
-                Text("智能助手可以总结趋势、给下一步建议，也可以根据你的自然语言生成待确认记录。")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text("默认只发送分数、天数和次数等聚合趋势；补记前会先让你确认。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -380,7 +304,7 @@ struct AIView: View {
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("问问趋势、触发场景或下一步…", text: $input, axis: .vertical)
+                TextField("输入消息", text: $input, axis: .vertical)
                     .lineLimit(1...4)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 9)
@@ -417,11 +341,11 @@ struct AIView: View {
     private var proposedRecordsCard: some View {
         GlassCard {
             VStack(alignment: .leading, spacing: 13) {
-                Label("智能助手建议补记", systemImage: "square.and.pencil")
+                Label("待确认记录", systemImage: "square.and.pencil")
                     .font(.headline)
                     .foregroundStyle(.cyan)
 
-                ForEach(proposedCheckIns) { item in
+                ForEach($proposedCheckIns) { $item in
                     HStack(spacing: 10) {
                         Image(systemName: item.kind.displaySymbol(discreetMode: discreetMode))
                             .foregroundStyle(item.kind.displayTint(discreetMode: discreetMode))
@@ -439,14 +363,18 @@ struct AIView: View {
                                     .foregroundStyle(.tertiary)
                                     .lineLimit(2)
                             }
+                            if item.kind == .masturbation {
+                                Picker("记录方式", selection: $item.subtype) {
+                                    ForEach(MasturbationSubtype.allCases) { subtype in
+                                        Text(subtype.title).tag(subtype)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                            }
                         }
                         Spacer()
                     }
                 }
-
-                Text("确认后才会写入本机记录。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
 
                 HStack(spacing: 10) {
                     Button {
@@ -477,6 +405,7 @@ struct AIView: View {
 
         do {
             let configuration = try settings.snapshot()
+            let provider = settings.provider
             let context = store.aiTrendContext(
                 includeDetailedCategories: settings.shareDetailedCategories,
                 discreetMode: discreetMode
@@ -489,6 +418,7 @@ struct AIView: View {
                 do {
                     let result = try await AIClient.send(
                         configuration: configuration,
+                        provider: provider,
                         messages: messages,
                         trendContext: context
                     )
@@ -510,24 +440,18 @@ struct AIView: View {
     }
 
     private func confirmProposedRecords() {
-        let count = proposedCheckIns.count
-        var successKind: CheckInKind?
-        var scoreAlert: ScoreAlert?
-
-        for item in proposedCheckIns {
-            let alert = store.add(item.kind, date: item.date, note: item.note)
-            if successKind == nil {
-                successKind = item.kind
-            }
-            if scoreAlert == nil {
-                scoreAlert = alert
-            }
+        let records = proposedCheckIns.map {
+            CheckIn(kind: $0.kind, date: $0.date, note: $0.note, subtype: $0.subtype)
         }
+        guard let first = records.first else { return }
+        let scoreAlert = store.add(records)
+        let now = Date.now
+        pendingPetCheckIn = records.first {
+            $0.date <= now && CompanionWallet.calendar.isDate($0.date, inSameDayAs: now)
+        } ?? pendingPetCheckIn
         proposedCheckIns.removeAll()
-        conversations.append(AIMessage(role: .assistant, content: "已帮你写入 \(count) 条记录。你也可以在历史页长按删除或之后再调整。"))
-        if let successKind {
-            presentCheckInSuccess(kind: successKind, alert: scoreAlert)
-        }
+        conversations.append(AIMessage(role: .assistant, content: "已保存 \(records.count) 条记录。"))
+        presentCheckInSuccess(kind: first.kind, alert: scoreAlert)
     }
 
     private func presentCheckInSuccess(kind: CheckInKind, alert: ScoreAlert?) {
@@ -540,6 +464,10 @@ struct AIView: View {
     private func finishSuccess() {
         withAnimation(.easeOut(duration: 0.22)) {
             successKind = nil
+        }
+        if let entry = pendingPetCheckIn {
+            onCheckInComplete(entry)
+            pendingPetCheckIn = nil
         }
         guard let pendingScoreAlert else { return }
         self.pendingScoreAlert = nil
@@ -642,7 +570,7 @@ struct AIConversationHistoryView: View {
                     pendingDeletion = nil
                 }
             } message: {
-                Text("对话消息会从本机历史中移除，此操作无法撤销。")
+                Text("此操作无法撤销。")
             }
         }
     }
@@ -664,6 +592,7 @@ struct AISettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var apiKey = ""
     @State private var statusMessage: String?
+    var companionVoice: CompanionVoiceSettings?
 
     var body: some View {
         @Bindable var settings = settings
@@ -673,20 +602,27 @@ struct AISettingsView: View {
                 VStack(spacing: 18) {
                     GlassCard {
                         VStack(alignment: .leading, spacing: 14) {
-                            Label("连接智能服务", systemImage: "network")
+                            Label(companionVoice == nil ? "服务商" : "文字对话", systemImage: "network")
                                 .font(.title3.weight(.semibold))
                                 .foregroundStyle(.cyan)
-                            Picker("服务商", selection: $settings.provider) {
-                                ForEach(AIProvider.allCases) { provider in
-                                    Text(provider.title).tag(provider)
+                            LabeledContent("服务商") {
+                                Picker("服务商", selection: $settings.provider) {
+                                    ForEach(AIProvider.allCases) { provider in
+                                        Text(provider.title).tag(provider)
+                                    }
                                 }
+                                .labelsHidden()
+                                .pickerStyle(.menu)
                             }
-                            .pickerStyle(.segmented)
 
-                            field("接口地址", text: $settings.baseURL)
+                            if settings.provider == .grok {
+                                LabeledContent("接口地址", value: settings.provider.defaultBaseURL)
+                            } else {
+                                field("接口地址", text: $settings.baseURL)
+                            }
                             field("模型名称", text: $settings.model)
 
-                            SecureField(settings.hasAPIKey ? "接口密钥已保存，留空则保持不变" : "接口密钥（API Key）", text: $apiKey)
+                            SecureField(settings.hasAPIKey ? "密钥已保存" : "接口密钥", text: $apiKey)
                                 .textContentType(.password)
                                 .padding(13)
                                 .background(.white.opacity(0.06), in: .rect(cornerRadius: 14))
@@ -694,7 +630,7 @@ struct AISettingsView: View {
                             Button {
                                 saveKey()
                             } label: {
-                                Label("安全保存接口密钥", systemImage: "key.fill")
+                                Label("保存密钥", systemImage: "key.fill")
                                     .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.glassProminent)
@@ -709,28 +645,30 @@ struct AISettingsView: View {
                         }
                     }
 
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Toggle(isOn: $settings.shareDetailedCategories) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("发送详细分类统计")
-                                    Text("开启后会发送各记录类型的次数；仍不会发送备注和精确时间。")
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
+                    if let companionVoice {
+                        Text("对话会发送给所选服务商。")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        CompanionVoiceSettingsCard(settings: companionVoice)
+                    } else {
+                        GlassCard {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("发送趋势给服务商").font(.headline)
+                                Toggle("附带各类记录次数", isOn: $settings.shareDetailedCategories)
+                                    .tint(.purple)
                             }
-                            .tint(.purple)
-
-                            Label("接口密钥保存在本机钥匙串中，不会进入备份文件。每次提问会把当前聚合趋势发送给所选服务商。", systemImage: "lock.shield.fill")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
                         }
                     }
                 }
                 .padding(16)
             }
             .scrollIndicators(.hidden)
-            .navigationTitle("智能助手设置")
+            .onChange(of: settings.provider) {
+                apiKey = ""
+                statusMessage = nil
+            }
+            .navigationTitle(companionVoice == nil ? "智能助手设置" : "虚拟人物大模型")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

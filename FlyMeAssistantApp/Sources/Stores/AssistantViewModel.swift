@@ -26,7 +26,7 @@ final class AssistantViewModel: ObservableObject {
             updateAutomationStatus()
         }
     }
-    @Published var composition: InstallComposition = .phoneAndWatch {
+    @Published var composition: InstallComposition = .phoneOnly {
         didSet {
             guard !isRestoring else { return }
             defaults.set(composition.rawValue, forKey: Key.composition)
@@ -101,7 +101,7 @@ final class AssistantViewModel: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         inputKind = AssistantInputKind(rawValue: defaults.string(forKey: Key.inputKind) ?? "") ?? .source
-        composition = InstallComposition(rawValue: defaults.string(forKey: Key.composition) ?? "") ?? .phoneAndWatch
+        composition = InstallComposition(rawValue: defaults.string(forKey: Key.composition) ?? "") ?? .phoneOnly
         selectedScheme = defaults.string(forKey: Key.scheme) ?? ""
         selectedDeviceID = defaults.string(forKey: Key.deviceID)
         selectedIdentityHash = defaults.string(forKey: Key.identityHash)

@@ -280,7 +280,7 @@ doctor() {
 
   local bundle_id profile decoded expiration temp_dir
   temp_dir="$(mktemp -d)"
-  for bundle_id in com.skyimplied.FlyMe com.skyimplied.FlyMe.watchkitapp; do
+  for bundle_id in com.skyimplied.FlyMe com.skyimplied.FlyMe.widgets; do
     profile="$(find_profile "$bundle_id" || true)"
     if [[ -n "$profile" ]]; then
       decoded="${temp_dir}/${bundle_id}.plist"
@@ -314,7 +314,7 @@ install_ipa_command() {
   discover_device
   discover_signing_identity
 
-  # 先构建一次，让 Xcode 自动申请/刷新主 App 与 Watch App 的免费描述文件。
+  # 先构建一次，让 Xcode 自动申请或刷新当前源码目标的开发描述文件。
   build_source
   resign_ipa "$ipa_path"
   install_app "$RESIGNED_APP_PATH"

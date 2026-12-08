@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(FLYME_FIREBASE_REVERSED_CLIENT_ID)</string>
+			</array>
+		</dict>
+	</array>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<false/>
+	<key>FlyMeFirebase</key>
+	<dict>
+		<key>API_KEY</key>
+		<string>$(FLYME_FIREBASE_API_KEY)</string>
+		<key>GOOGLE_APP_ID</key>
+		<string>$(FLYME_FIREBASE_GOOGLE_APP_ID)</string>
+		<key>PROJECT_ID</key>
+		<string>$(FLYME_FIREBASE_PROJECT_ID)</string>
+		<key>GCM_SENDER_ID</key>
+		<string>$(FLYME_FIREBASE_GCM_SENDER_ID)</string>
+		<key>CLIENT_ID</key>
+		<string>$(FLYME_FIREBASE_CLIENT_ID)</string>
+		<key>BUNDLE_ID</key>
+		<string>$(FLYME_FIREBASE_BUNDLE_ID)</string>
+	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>开启地点记录后，清醒会在你选择「记录此刻」时获取位置，并将地点保存在本机的自律地图。</string>
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>iCloud.com.skyimplied.FlyMe</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+			<true/>
+			<key>NSUbiquitousContainerName</key>
+			<string>清醒</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key>
+			<string>None</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

@@ -1,0 +1,165 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsAccount(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isCheckInID(recordID) {
+      return recordID.matches('[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}');
+    }
+
+    function validRecord(data) {
+      return (data.deleted == true && data.keys().hasOnly(['deleted']))
+        || (data.deleted == false
+            && data.keys().hasOnly(['deleted', 'entry'])
+            && data.entry is bytes
+            && data.entry.size() > 0
+            && data.entry.size() <= 900000);
+    }
+
+    match /users/{uid}/checkins/{recordID} {
+      allow read: if ownsAccount(uid);
+      allow create: if ownsAccount(uid) && isCheckInID(recordID) && validRecord(request.resource.data);
+      // Replacing a deleted record would let an offline device restore a deletion.
+      allow update: if ownsAccount(uid) && isCheckInID(recordID)
+        && resource.data.deleted == false && validRecord(request.resource.data);
+    }
+
+    function validFriendUID(uid) {
+      return uid is string && uid.matches('[A-Za-z0-9_-]{1,128}');
+    }
+
+    function signedInWithGoogle() {
+      return request.auth != null && validFriendUID(request.auth.uid)
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function emailHash() {
+      return hashing.sha256(request.auth.token.email.lower()).toHexString().lower();
+    }
+
+    function profilePath(uid) {
+      return /databases/$(database)/documents/friendProfiles/$(uid);
+    }
+
+    function directoryPath(hash) {
+      return /databases/$(database)/documents/friendDirectory/$(hash);
+    }
+
+    function connectionPath(sender, recipient) {
+      let key = sender + '~' + recipient;
+      return /databases/$(database)/documents/friendConnections/$(key);
+    }
+
+    function connected(sender, recipient, statuses) {
+      let path = connectionPath(sender, recipient);
+      return exists(path) && get(path).data.status in statuses;
+    }
+
+    function connectedTo(uid, statuses) {
+      return connected(request.auth.uid, uid, statuses) || connected(uid, request.auth.uid, statuses);
+    }
+
+    function activeDirectory(data) {
+      let profile = profilePath(data.uid);
+      return exists(profile) && get(profile).data.discoveryToken == data.token;
+    }
+
+    function validProfile(data, uid) {
+      let ownDirectory = directoryPath(emailHash());
+      return data.keys().hasOnly(['name', 'googlePhoto', 'avatar', 'discoveryToken', 'sharesScore'])
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 128
+        && (data.googlePhoto == null || (data.googlePhoto is string && data.googlePhoto.size() <= 1024
+          && data.googlePhoto.matches('https://[A-Za-z0-9-]+[.]googleusercontent[.]com/.*')))
+        && (data.avatar == null || (data.avatar is bytes && data.avatar.size() > 0 && data.avatar.size() <= 65536))
+        && data.sharesScore is bool
+        && (data.discoveryToken == null || (isCheckInID(data.discoveryToken)
+          && existsAfter(ownDirectory) && getAfter(ownDirectory).data.uid == uid
+          && getAfter(ownDirectory).data.token == data.discoveryToken));
+    }
+
+    match /friendProfiles/{uid} {
+      allow get: if signedInWithGoogle() && (ownsAccount(uid) || connectedTo(uid, ['pending', 'accepted']));
+      allow create, update: if signedInWithGoogle() && ownsAccount(uid) && validProfile(request.resource.data, uid);
+    }
+
+    match /friendDirectory/{hash} {
+      allow get: if signedInWithGoogle() && (resource == null || hash == emailHash() || activeDirectory(resource.data));
+      allow create, update: if signedInWithGoogle() && hash == emailHash()
+        && request.resource.data.keys().hasOnly(['uid', 'token'])
+        && request.resource.data.uid == request.auth.uid && isCheckInID(request.resource.data.token)
+        && getAfter(profilePath(request.auth.uid)).data.discoveryToken == request.resource.data.token;
+      allow delete: if signedInWithGoogle() && hash == emailHash();
+    }
+
+    function validConnection(data, id) {
+      let directory = directoryPath(data.emailHash);
+      return data.keys().hasOnly(['sender', 'recipient', 'members', 'status', 'emailHash', 'createdAt'])
+        && data.sender == request.auth.uid && validFriendUID(data.recipient) && data.sender != data.recipient
+        && id == data.sender + '~' + data.recipient && data.members == [data.sender, data.recipient]
+        && data.status == 'pending' && data.createdAt == request.time
+        && data.emailHash.matches('[a-f0-9]{64}') && exists(profilePath(data.sender))
+        && exists(directory) && get(directory).data.uid == data.recipient && activeDirectory(get(directory).data)
+        && !exists(connectionPath(data.recipient, data.sender));
+    }
+
+    match /friendConnections/{id} {
+      allow get: if signedInWithGoogle()
+        && (id.matches(request.auth.uid + '~[A-Za-z0-9_-]{1,128}')
+          || id.matches('[A-Za-z0-9_-]{1,128}~' + request.auth.uid));
+      allow list: if signedInWithGoogle() && request.auth.uid in resource.data.members;
+      allow create: if signedInWithGoogle() && validConnection(request.resource.data, id);
+      allow update: if signedInWithGoogle() && resource.data.recipient == request.auth.uid
+        && resource.data.status == 'pending' && request.resource.data.status == 'accepted'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if signedInWithGoogle() && request.auth.uid in resource.data.members;
+    }
+
+    function validSharedScore(data) {
+      return data.keys().hasOnly(['points', 'lastCheckInAt', 'updatedAt'])
+        && data.points is int && data.points >= 0 && data.points <= 100
+        && (data.lastCheckInAt == null || (data.lastCheckInAt is timestamp && data.lastCheckInAt <= request.time))
+        && data.updatedAt == request.time;
+    }
+
+    match /friendScores/{uid} {
+      allow get: if signedInWithGoogle() && (ownsAccount(uid) || (connectedTo(uid, ['accepted'])
+        && get(profilePath(uid)).data.sharesScore == true));
+      allow create, update: if signedInWithGoogle() && ownsAccount(uid)
+        && getAfter(profilePath(uid)).data.sharesScore == true && validSharedScore(request.resource.data);
+      allow delete: if signedInWithGoogle() && ownsAccount(uid);
+    }
+
+    function currentTakeoffMonth() {
+      let offset = duration.value(8, 'h');
+      let localTime = request.time + offset;
+      return timestamp.date(localTime.year(), localTime.month(), 1) - offset;
+    }
+
+    function validSharedTakeoff(data) {
+      return data.keys().hasOnly(['participation', 'monthStart', 'count', 'lastTakeoffAt', 'updatedAt'])
+        && data.monthStart == currentTakeoffMonth() && data.updatedAt == request.time
+        && data.count is int && data.count >= 0
+        && ((data.lastTakeoffAt == null && data.count == 0)
+          || (data.lastTakeoffAt is timestamp && data.lastTakeoffAt <= request.time
+            && ((data.count == 0 && data.lastTakeoffAt < data.monthStart)
+              || (data.count > 0 && data.lastTakeoffAt >= data.monthStart))));
+    }
+
+    match /friendTakeoffs/{uid} {
+      allow get: if signedInWithGoogle() && (ownsAccount(uid) || (connectedTo(uid, ['accepted'])
+        && resource != null && 'monthStart' in resource.data
+        && resource.data.monthStart == currentTakeoffMonth()));
+      allow create: if signedInWithGoogle() && ownsAccount(uid) && exists(profilePath(uid))
+        && request.resource.data.keys().hasOnly(['participation'])
+        && isCheckInID(request.resource.data.participation);
+      allow update: if signedInWithGoogle() && ownsAccount(uid)
+        && resource != null && request.resource.data.participation == resource.data.participation
+        && validSharedTakeoff(request.resource.data);
+      allow delete: if signedInWithGoogle() && ownsAccount(uid);
+    }
+  }
+}

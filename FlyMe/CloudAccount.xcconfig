@@ -1,0 +1,5 @@
+// Firebase settings are optional for local-only builds.
+OTHER_LDFLAGS = $(inherited) -ObjC
+FLYME_FIREBASE_REVERSED_CLIENT_ID = com.skyimplied.flyme.firebase-unconfigured
+FLYME_ICLOUD_DOCUMENTS_ENTITLEMENTS = FlyMe/FlyMe.entitlements
+#include? "CloudAccount.local.xcconfig"

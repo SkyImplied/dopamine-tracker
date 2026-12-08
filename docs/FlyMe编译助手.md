@@ -21,7 +21,7 @@ dist/iPhone编译助手.app
 - 点击选择或直接拖入 `.ipa`；
 - 选择包含 `.xcworkspace` 或 `.xcodeproj` 的源代码文件夹；
 - 自动识别工程及可用 Scheme；
-- 选择“仅 iPhone”或“iPhone + Watch”；
+- 默认安装 iPhone 版，旧版 IPA 可保留其中的 Watch App；
 - 选择当前在线且已配对的 iPhone；
 - 查看开发证书、Xcode 状态及实时日志；
 - 一键签名、构建并通过 Wi-Fi 安装。
@@ -29,7 +29,7 @@ dist/iPhone编译助手.app
 - 保存上次输入、设备、Scheme、安装组合和签名团队；
 - iPhone 可连接时，按 1～168 小时的自定义周期自动签名并安装。
 
-选择“仅 iPhone”时，助手会从产物中移除 `Watch` 目录，再重新签署主 App。选择“iPhone + Watch”时，Watch App 会保留在 iPhone App 内，由 iPhone 负责同步安装到配对的 Apple Watch。
+当前源码包含 iPhone App 和小组件。安装包含 Watch App 的旧版 IPA 时，可选择“仅 iPhone”来移除手表组件，或选择“iPhone + Watch”以保留原有组件。
 
 使用 IPA 时，本机必须已经存在适用于 IPA 内各 Bundle ID 和目标 iPhone 的开发描述文件。若缺少描述文件，先选择对应源码构建一次，让 Xcode 自动创建。
 
@@ -64,7 +64,7 @@ dist/iPhone编译助手.app
 tools/flyme-assistant doctor
 ```
 
-它会检查 Xcode、开发证书、FlyMe 与 Watch App 描述文件，以及已配对的 iPhone。
+它会检查 Xcode、开发证书、FlyMe 和小组件的描述文件，以及已配对的 iPhone。
 
 ### 从源码构建并安装
 
@@ -76,7 +76,7 @@ tools/flyme-assistant install-source
 
 1. 自动发现已配对的 iPhone；
 2. 调用 Xcode 自动签名服务刷新免费描述文件；
-3. 构建 iPhone App 和 Watch App；
+3. 构建 iPhone App 和小组件；
 4. 使用 `devicectl` 通过 Wi-Fi 安装到 iPhone。
 
 如有多台 iPhone，可明确指定名称或 UDID：
@@ -91,7 +91,7 @@ tools/flyme-assistant install-source --device "Sky’s iPhone 16 Pro"
 tools/flyme-assistant install-ipa release/FlyMe-AltStore-unsigned.ipa
 ```
 
-助手会先让 Xcode 刷新 FlyMe 主 App 与 Watch App 的描述文件，再按嵌套顺序重签 IPA，最后安装到 iPhone。签好的 IPA 保存在：
+助手会先让 Xcode 刷新当前源码目标的描述文件，再按嵌套顺序重签 IPA，最后安装到 iPhone。旧版 IPA 中的其他组件需要本机已有相应描述文件。签好的 IPA 保存在：
 
 ```text
 .build/FlyMeAssistant/Signed/

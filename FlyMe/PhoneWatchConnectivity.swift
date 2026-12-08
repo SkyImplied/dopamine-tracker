@@ -6,6 +6,8 @@ private struct CompanionCheckInPayload: Sendable {
     let kind: CheckInKind
     let date: Date
     let note: String
+    let subtype: MasturbationSubtype?
+    let accountKey: String?
 }
 private func checkInPayload(from payload: [String: Any]) -> CompanionCheckInPayload? {
     guard
@@ -22,7 +24,9 @@ private func checkInPayload(from payload: [String: Any]) -> CompanionCheckInPayl
         id: id,
         kind: kind,
         date: Date(timeIntervalSince1970: timestamp),
-        note: note
+        note: note,
+        subtype: (payload["subtype"] as? String).flatMap(MasturbationSubtype.init(rawValue:)),
+        accountKey: payload["recordScope"] as? String
     )
 }
 
@@ -86,22 +90,25 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
     }
 
     private func receive(_ payload: CompanionCheckInPayload) {
-        let entry = CheckIn(id: payload.id, kind: payload.kind, date: payload.date, note: payload.note)
-        _ = store.addFromCompanion(entry)
+        let entry = CheckIn(id: payload.id, kind: payload.kind, date: payload.date, note: payload.note,
+                            subtype: payload.subtype)
+        store.addFromCompanion(entry, accountKey: payload.accountKey)
         syncSummary()
     }
 
     private func summaryPayload() -> [String: Any] {
         let discreetMode = UserDefaults.standard.object(forKey: "discreetMode") as? Bool ?? true
         let recent = store.recentEntries.prefix(3).map { entry in
-            [
+            var item: [String: Any] = [
                 "id": entry.id.uuidString,
                 "kind": entry.kind.rawValue,
                 "timestamp": entry.date.timeIntervalSince1970
-            ] as [String: Any]
+            ]
+            if let subtype = entry.subtype { item["subtype"] = subtype.rawValue }
+            return item
         }
 
-        return [
+        var payload: [String: Any] = [
             "type": "summary",
             "score": store.score,
             "baseScore": store.baseScore,
@@ -113,5 +120,7 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
             "discreetMode": discreetMode,
             "recent": recent
         ]
+        if let accountKey = store.activeCloudKey { payload["recordScope"] = accountKey }
+        return payload
     }
 }

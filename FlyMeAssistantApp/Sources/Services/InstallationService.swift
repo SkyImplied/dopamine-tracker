@@ -64,8 +64,8 @@ enum InstallationService {
                 log: log
             )
         case .phoneAndWatch:
-            guard SigningService.hasWatchApp(in: stagedApp) else {
-                throw AssistantError("所选 Scheme 的产物不包含 Watch App。请改选“仅 iPhone”或选择包含 Watch target 的 App Scheme。")
+            if !SigningService.hasWatchApp(in: stagedApp) {
+                log("此版本只包含 iPhone App，将直接安装。\n")
             }
         }
 

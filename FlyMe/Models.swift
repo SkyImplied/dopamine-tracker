@@ -2,144 +2,45 @@ import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum CheckInKind: String, Codable, CaseIterable, Identifiable, Sendable {
-    case urge
-    case redirected
-    case masturbation
-    case intimacy
-    case explicitContent
-    case nocturnalEmission
-
-    var id: Self { self }
-
-    var isSensitive: Bool {
-        switch self {
-        case .masturbation, .intimacy, .explicitContent, .nocturnalEmission: true
-        case .urge, .redirected: false
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .urge: "欲望来袭"
-        case .redirected: "成功转移"
-        case .masturbation: "自慰"
-        case .intimacy: "房事"
-        case .explicitContent: "看黄"
-        case .nocturnalEmission: "遗精"
-        }
-    }
-
-    var subtitle: String {
-        switch self {
-        case .urge: "觉察当下，不评判"
-        case .redirected: "做出了更好的选择"
-        case .masturbation: "记录事实即可"
-        case .intimacy: "亲密关系记录"
-        case .explicitContent: "识别触发场景"
-        case .nocturnalEmission: "自然生理现象"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .urge: "waveform.path.ecg"
-        case .redirected: "wind"
-        case .masturbation: "hand.raised.fill"
-        case .intimacy: "heart.fill"
-        case .explicitContent: "eye.slash.fill"
-        case .nocturnalEmission: "moon.stars.fill"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .urge: .orange
-        case .redirected: .mint
-        case .masturbation: .purple
-        case .intimacy: .pink
-        case .explicitContent: .indigo
-        case .nocturnalEmission: .cyan
-        }
-    }
-
-    var scoreWeight: Double {
-        switch self {
-        case .urge: -1
-        case .redirected: 3
-        case .masturbation: -5
-        case .intimacy: 0
-        case .explicitContent: -7
-        case .nocturnalEmission: 0
-        }
-    }
-
-    var successTitle: String {
-        switch self {
-        case .urge: "你看见了此刻"
-        case .redirected: "做得很好"
-        case .masturbation: "已诚实记录"
-        case .intimacy: "已记录亲密时刻"
-        case .explicitContent: "觉察，就是改变"
-        case .nocturnalEmission: "已记录身体状态"
-        }
-    }
-
-    var successMessage: String {
-        switch self {
-        case .urge: "先慢慢呼吸。冲动像浪，会升起，也会退去。"
-        case .redirected: "你把主动权留给了自己，这次选择值得记住。"
-        case .masturbation: "一次记录不会定义你，下一刻仍然可以重新选择。"
-        case .intimacy: "了解自己的节奏，也是在认真照顾关系。"
-        case .explicitContent: "无需责备自己。识别触发场景，下一次会更清醒。"
-        case .nocturnalEmission: "这是自然生理现象，不会影响你的自律指数。"
-        }
-    }
-
-    func displayTitle(discreetMode: Bool, coded: Bool = false) -> String {
-        guard discreetMode && isSensitive else { return title }
-        guard coded else { return "私密记录" }
-        return switch self {
-        case .masturbation: "私密 A"
-        case .intimacy: "私密 B"
-        case .explicitContent: "私密 C"
-        case .nocturnalEmission: "私密 D"
-        case .urge, .redirected: title
-        }
-    }
-
-    func displaySymbol(discreetMode: Bool) -> String {
-        discreetMode && isSensitive ? "lock.fill" : symbol
-    }
-
-    func displayTint(discreetMode: Bool) -> Color {
-        discreetMode && isSensitive ? .purple : tint
-    }
-
-    func displaySubtitle(discreetMode: Bool) -> String {
-        discreetMode && isSensitive ? "安全记录，不显示具体类型" : subtitle
-    }
-}
-
-struct CheckIn: Codable, Identifiable, Sendable {
+struct CheckIn: Codable, Equatable, Identifiable, Sendable, DatedCheckIn {
     let id: UUID
     let kind: CheckInKind
     let date: Date
     let note: String
+    let subtype: MasturbationSubtype?
 
-    init(id: UUID = UUID(), kind: CheckInKind, date: Date = .now, note: String = "") {
+    init(
+        id: UUID = UUID(),
+        kind: CheckInKind,
+        date: Date = .now,
+        note: String = "",
+        subtype: MasturbationSubtype? = nil
+    ) {
         self.id = id
         self.kind = kind
         self.date = date
         self.note = note
+        self.subtype = kind == .masturbation ? subtype : nil
+    }
+
+    func displayTitle(discreetMode: Bool) -> String {
+        guard kind == .masturbation, !discreetMode else {
+            return kind.displayTitle(discreetMode: discreetMode)
+        }
+        return "\(kind.title) · \((subtype ?? .solo).title)"
     }
 }
 
-struct DaySummary: Identifiable {
-    let date: Date
+struct FriendTakeoffValue: Equatable, Sendable {
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 8 * 60 * 60)!
+        return calendar
+    }
+
+    let monthStart: Date
     let count: Int
-    let score: Int
-    var id: Date { date }
+    let lastTakeoffAt: Date?
 }
 
 enum TrendRange: String, CaseIterable, Identifiable {
@@ -167,13 +68,6 @@ enum TrendRange: String, CaseIterable, Identifiable {
         }
     }
 
-    var bucketLabel: String {
-        switch self {
-        case .week, .month: "每天"
-        case .halfYear: "每周"
-        case .year: "每月"
-        }
-    }
 }
 
 enum TrendMetric: String, CaseIterable, Identifiable {
@@ -256,191 +150,298 @@ struct ScoreTrendPoint: Identifiable {
     var id: Date { date }
 }
 
-enum ScoreBand: String, CaseIterable, Identifiable {
-    case steady
-    case growing
-    case adjusting
-    case caring
-
-    var id: Self { self }
-
-    static func band(for score: Int) -> Self {
-        switch score {
-        case 85...: .steady
-        case 70..<85: .growing
-        case 55..<70: .adjusting
-        default: .caring
-        }
-    }
-
-    var rangeLabel: String {
-        switch self {
-        case .steady: "85–100"
-        case .growing: "70–84"
-        case .adjusting: "55–69"
-        case .caring: "0–54"
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .steady: "稳定前行"
-        case .growing: "节奏良好"
-        case .adjusting: "正在调整"
-        case .caring: "需要关怀"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .steady: "sparkles"
-        case .growing: "leaf.fill"
-        case .adjusting: "arrow.trianglehead.2.clockwise"
-        case .caring: "heart.fill"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .steady: .mint
-        case .growing: .cyan
-        case .adjusting: .orange
-        case .caring: .pink
-        }
-    }
-
-    var encouragement: String {
-        switch self {
-        case .steady: "状态很稳，继续把注意力留给真正重要的事。"
-        case .growing: "你正在建立节奏。觉察本身，就是改变的开始。"
-        case .adjusting: "今天不需要完美，只需要做下一次更清醒的选择。"
-        case .caring: "先照顾好自己。分数只是信号，下一刻仍可重新开始。"
-        }
-    }
-}
-
-enum ScoreAlertReason {
-    case rapidDrop
-    case lowScore
-}
-
 struct ScoreAlert: Identifiable {
     let id = UUID()
-    let previousScore: Int
     let currentScore: Int
-    let reason: ScoreAlertReason
 
     var band: ScoreBand { .band(for: currentScore) }
-    var drop: Int { max(0, previousScore - currentScore) }
+}
+
+enum CloudCheckInChange: Codable, Equatable, Sendable {
+    case save(CheckIn)
+    case delete
+}
+
+private struct CloudCheckInState: Codable, Equatable {
+    var entries: [CheckIn] = []
+    var pending: [UUID: CloudCheckInChange] = [:]
+    var deletedIDs: Set<UUID> = []
+    var lastSyncDate: Date? = nil
+}
+
+extension CheckIn {
+    func mergingImport(_ imported: CheckIn) -> CheckIn {
+        if imported.date > date { return imported }
+        if imported.date == date, kind == .masturbation, imported.kind == .masturbation,
+           subtype == nil, let newSubtype = imported.subtype {
+            return CheckIn(id: id, kind: kind, date: date, note: note, subtype: newSubtype)
+        }
+        return self
+    }
 }
 
 @Observable
 final class CheckInStore {
-    private(set) var entries: [CheckIn] = []
-    private let key = "private.checkins.v1"
-    private let calendar = Calendar.current
-    let baseScore = 80.0
-
-    init() {
-        load()
-    }
-
-    @discardableResult
-    func add(_ kind: CheckInKind, date: Date = .now, note: String = "") -> ScoreAlert? {
-        let previousScore = score
-        withAnimation(.spring(duration: 0.5, bounce: 0.22)) {
-            entries.insert(CheckIn(kind: kind, date: date, note: note), at: 0)
-            entries.sort { $0.date > $1.date }
+    private(set) var entries: [CheckIn] = [] {
+        didSet {
+            refreshScore()
+            onEntriesChange?(entries)
         }
-        save()
-        return scoreAlert(previousScore: previousScore, currentScore: score, kind: kind, date: date)
+    }
+    private(set) var localEntries: [CheckIn] = []
+    private(set) var activeCloudKey: String?
+    private var cloudState = CloudCheckInState()
+    private let key = "private.checkins.v1"
+    private let defaults: UserDefaults
+    @ObservationIgnored private let onEntriesChange: (([CheckIn]) -> Void)?
+    @ObservationIgnored private let onEntriesAdded: (([CheckIn]) -> Void)?
+    @ObservationIgnored private let onEntriesDeleted: ((Set<UUID>, String?) -> Void)?
+    private let calendar = Calendar.autoupdatingCurrent
+    private var scoreReferenceDate = Date.now
+
+    private var history: CheckInHistory<CheckIn> {
+        CheckInHistory(entries: entries, calendar: calendar)
+    }
+
+    init(
+        defaults: UserDefaults = .standard,
+        onEntriesChange: (([CheckIn]) -> Void)? = nil,
+        onEntriesDeleted: ((Set<UUID>, String?) -> Void)? = nil,
+        onEntriesAdded: (([CheckIn]) -> Void)? = nil
+    ) {
+        self.defaults = defaults
+        self.onEntriesChange = onEntriesChange
+        self.onEntriesDeleted = onEntriesDeleted
+        self.onEntriesAdded = onEntriesAdded
+        localEntries = readLocalEntries()
+        entries = localEntries
+    }
+
+    var pendingCloudChanges: [UUID: CloudCheckInChange] { cloudState.pending }
+    var lastCloudSyncDate: Date? { cloudState.lastSyncDate }
+
+    func useCloudAccount(_ cloudKey: String?) {
+        guard activeCloudKey != cloudKey else { return }
+        activeCloudKey = cloudKey
+        if let cloudKey {
+            cloudState = readCloudState(cloudKey) ?? CloudCheckInState()
+            entries = cloudState.entries
+            writeCloudState(cloudState, key: cloudKey)
+        } else {
+            cloudState = CloudCheckInState()
+            entries = localEntries
+        }
+    }
+
+    func applyCloudRecords(_ records: [UUID: CloudCheckInChange], accountKey: String) {
+        guard activeCloudKey == accountKey else { return }
+        var updated = cloudState
+        var merged: [UUID: CheckIn] = [:]
+        for (id, record) in records {
+            switch record {
+            case .delete:
+                updated.deletedIDs.insert(id)
+                updated.pending.removeValue(forKey: id)
+            case .save(let entry):
+                if case .save(let pending) = updated.pending[id], entry.mergingImport(pending) == entry {
+                    updated.pending.removeValue(forKey: id)
+                }
+                merged[id] = entry
+            }
+        }
+        for (id, change) in updated.pending {
+            if case .save(let entry) = change {
+                merged[id] = entry
+            }
+        }
+        updated.entries = merged.values.filter { !updated.deletedIDs.contains($0.id) }
+            .sorted(by: Self.newestFirst)
+        if updated.pending.isEmpty { updated.lastSyncDate = .now }
+        guard updated != cloudState else { return }
+        let deleted = updated.deletedIDs.subtracting(cloudState.deletedIDs)
+        cloudState = updated
+        if entries != updated.entries { entries = updated.entries }
+        writeCloudState(updated, key: accountKey)
+        if !deleted.isEmpty { onEntriesDeleted?(deleted, accountKey) }
     }
 
     @discardableResult
-    func addFromCompanion(_ entry: CheckIn) -> Bool {
-        guard !entries.contains(where: { $0.id == entry.id }) else { return false }
-        entries.append(entry)
-        entries.sort { $0.date > $1.date }
-        save()
-        return true
+    func add(
+        _ kind: CheckInKind,
+        date: Date = .now,
+        note: String = "",
+        subtype: MasturbationSubtype? = nil
+    ) -> ScoreAlert? {
+        add([CheckIn(kind: kind, date: date, note: note, subtype: subtype)])
+    }
+
+    @discardableResult
+    func add(_ newEntries: [CheckIn]) -> ScoreAlert? {
+        guard let first = newEntries.first else { return nil }
+        let now = Date.now
+        let includesCurrentSetback = newEntries.contains {
+            ($0.kind == .masturbation || $0.kind == .explicitContent)
+                && $0.date <= now && calendar.isDate($0.date, inSameDayAs: now)
+        }
+        let previousBand = includesCurrentSetback ? ScoreBand.band(for: history.score(at: now)) : nil
+
+        withAnimation(.spring(duration: 0.5, bounce: 0.22)) {
+            if newEntries.count == 1 {
+                entries.insert(first, at: entryBoundary { $0 <= first.date })
+            } else {
+                entries = (entries + newEntries).sorted(by: Self.newestFirst)
+            }
+        }
+        save(changed: newEntries)
+        onEntriesAdded?(newEntries)
+
+        guard let previousBand, previousBand != .caring else { return nil }
+        let currentScore = history.score(at: now)
+        guard ScoreBand.band(for: currentScore) == .caring else { return nil }
+        return ScoreAlert(currentScore: currentScore)
+    }
+
+    func addFromCompanion(_ entry: CheckIn, accountKey: String?) {
+        if accountKey == activeCloudKey {
+            guard !cloudState.deletedIDs.contains(entry.id),
+                  !entries.contains(where: { $0.id == entry.id }) else { return }
+            entries.insert(entry, at: entryBoundary { $0 < entry.date })
+            save(changed: [entry])
+        } else if let accountKey {
+            guard accountKey.count == 64, accountKey.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+                  var saved = readCloudState(accountKey), !saved.deletedIDs.contains(entry.id),
+                  !saved.entries.contains(where: { $0.id == entry.id }) else { return }
+            saved.entries.append(entry)
+            saved.entries.sort(by: Self.newestFirst)
+            saved.pending[entry.id] = .save(entry)
+            writeCloudState(saved, key: accountKey)
+        } else {
+            guard !localEntries.contains(where: { $0.id == entry.id }) else { return }
+            writeLocalEntries((localEntries + [entry]).sorted(by: Self.newestFirst))
+        }
     }
 
     func delete(_ entry: CheckIn) {
+        guard entries.contains(where: { $0.id == entry.id }) else { return }
         entries.removeAll { $0.id == entry.id }
-        save()
+        save(deleted: [entry.id])
     }
 
     func delete(ids: Set<UUID>) {
+        let removed = Set(entries.lazy.map(\.id)).intersection(ids)
+        guard !removed.isEmpty else { return }
         withAnimation(.spring(duration: 0.4, bounce: 0.12)) {
-            entries.removeAll { ids.contains($0.id) }
+            entries.removeAll { removed.contains($0.id) }
         }
-        save()
+        save(deleted: removed)
     }
 
     func backupDocument() -> CheckInBackupDocument {
         CheckInBackupDocument(entries: entries)
     }
 
-    func restoreBackup(from data: Data) throws {
-        let restored = try JSONDecoder().decode([CheckIn].self, from: data)
-        let merged = Dictionary(grouping: entries + restored, by: \.id)
-            .compactMap { $0.value.max(by: { $0.date < $1.date }) }
-            .sorted { $0.date > $1.date }
-        entries = merged
-        save()
+    @discardableResult
+    func restoreBackup(_ restored: [CheckIn]) -> Int {
+        var merged = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { newest, _ in newest })
+        var added = 0
+        var changed: [UUID: CheckIn] = [:]
+
+        for entry in restored where !cloudState.deletedIDs.contains(entry.id) {
+            let replacement: CheckIn
+            if let current = merged[entry.id] {
+                replacement = current.mergingImport(entry)
+                guard replacement != current else { continue }
+            } else {
+                added += 1
+                replacement = entry
+            }
+            merged[entry.id] = replacement
+            changed[entry.id] = replacement
+        }
+        if !changed.isEmpty {
+            entries = merged.values.sorted(by: Self.newestFirst)
+            save(changed: Array(changed.values))
+        }
+        return added
     }
 
     var todayEntries: [CheckIn] {
-        entries.filter { calendar.isDateInToday($0.date) }
+        Array(entries(on: .now))
+    }
+
+    func entries(on date: Date) -> ArraySlice<CheckIn> {
+        guard let day = calendar.dateInterval(of: .day, for: date) else { return [] }
+        return entries(from: day.start, until: day.end)
+    }
+
+    func entries(from start: Date, until end: Date) -> ArraySlice<CheckIn> {
+        history.entries(from: start, until: end)
+    }
+
+    private func entryBoundary(where belongsToSuffix: (Date) -> Bool) -> Int {
+        history.entryBoundary(where: belongsToSuffix)
     }
 
     var recentEntries: [CheckIn] {
         Array(entries.prefix(12))
     }
 
-    var score: Int {
-        score(at: .now)
+    func refreshScore() {
+        scoreReferenceDate = .now
     }
 
-    var recentAdjustment: Double {
-        dynamicAdjustment(at: .now)
+    var nextFutureCheckInDate: Date? {
+        let firstCurrent = entryBoundary { $0 <= scoreReferenceDate }
+        return firstCurrent > 0 ? entries[firstCurrent - 1].date : nil
     }
 
-    var stableBonus: Double {
-        stableBonus(at: .now)
+    var scoreBreakdown: ScoreBreakdown {
+        history.scoreBreakdown(at: scoreReferenceDate)
     }
 
-    var recentScoredEntries: [CheckIn] {
-        let start = calendar.date(byAdding: .day, value: -13, to: calendar.startOfDay(for: .now))!
-        return entries.filter { $0.date >= start && $0.date <= .now }
+    var score: Int { scoreBreakdown.score }
+
+    func scoreForFriends() -> FriendScoreValue {
+        let lastCheckIn = entries.first { $0.date <= scoreReferenceDate }.map {
+            Date(timeIntervalSince1970: $0.date.timeIntervalSince1970.rounded(.down))
+        }
+        return FriendScoreValue(points: score, lastCheckInAt: lastCheckIn)
+    }
+
+    var takeoffLeaderboardMonth: DateInterval {
+        FriendTakeoffValue.calendar.dateInterval(of: .month, for: scoreReferenceDate)!
+    }
+
+    func takeoffsForFriends() -> FriendTakeoffValue {
+        let month = takeoffLeaderboardMonth
+        let thisMonth = history.entries(from: month.start, through: scoreReferenceDate)
+        let count = thisMonth.count { $0.kind == .masturbation }
+        let lastTakeoff = entries.first { $0.kind == .masturbation && $0.date <= scoreReferenceDate }.map {
+            Date(timeIntervalSince1970: ($0.date.timeIntervalSince1970 / 60).rounded(.down) * 60)
+        }
+        return FriendTakeoffValue(monthStart: month.start, count: count, lastTakeoffAt: lastTakeoff)
+    }
+
+    func companionRhythm(since firstDay: Date, at now: Date = .now) -> CompanionRhythm {
+        let calendar = CompanionWallet.calendar
+        let today = calendar.startOfDay(for: now)
+        let previousEnd = Date(timeIntervalSinceReferenceDate: today.timeIntervalSinceReferenceDate.nextDown)
+        let history = CheckInHistory(entries: entries, calendar: calendar)
+        let earliestRecord = entries.last?.date ?? firstDay
+        let streakStart = min(firstDay, calendar.startOfDay(for: earliestRecord))
+        let lastDisruption = history.lastRhythmDisruption(from: streakStart, through: previousEnd)
+        let firstClearDay = lastDisruption.flatMap {
+            calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: $0))
+        } ?? streakStart
+        let clearDays = max(0, calendar.dateComponents([.day], from: firstClearDay, to: today).day ?? 0)
+        return CompanionRhythm(
+            completedDays: clearDays,
+            todayDisruption: history.lastRhythmDisruption(from: today, through: now)
+        )
     }
 
     var stableDays: Int {
-        stableDays(at: .now)
-    }
-
-    var scoreBand: ScoreBand {
-        .band(for: score)
-    }
-
-    private func stableDays(at referenceDate: Date) -> Int {
-        let eligibleEntries = entries.filter { $0.date <= referenceDate }
-        guard let earliestDate = eligibleEntries.map(\.date).min() else { return 0 }
-        let earliestDay = calendar.startOfDay(for: earliestDate)
-        let interruptedDays = Set(
-            eligibleEntries
-                .filter { $0.kind == .explicitContent || $0.kind == .masturbation }
-                .map { calendar.startOfDay(for: $0.date) }
-        )
-        var days = 0
-        for offset in 0..<60 {
-            guard let date = calendar.date(byAdding: .day, value: -offset, to: referenceDate) else { break }
-            let day = calendar.startOfDay(for: date)
-            guard day >= earliestDay else { break }
-            if interruptedDays.contains(day) { break }
-            days += 1
-        }
-        return days
+        history.stableDays(at: scoreReferenceDate)
     }
 
     var redirectRate: Int {
@@ -450,70 +451,58 @@ final class CheckInStore {
         return Int((Double(redirects) / Double(urges + redirects) * 100).rounded())
     }
 
-    var weekly: [DaySummary] {
-        (0..<7).reversed().compactMap { offset in
-            guard let date = calendar.date(byAdding: .day, value: -offset, to: .now) else { return nil }
-            let matches = entries.filter { calendar.isDate($0.date, inSameDayAs: date) }
-            return DaySummary(date: date, count: matches.count, score: score(at: endOfDay(for: date)))
-        }
+    var weeklyCount: Int {
+        let today = calendar.startOfDay(for: .now)
+        guard let start = calendar.date(byAdding: .day, value: -6, to: today),
+              let end = calendar.date(byAdding: .day, value: 1, to: today) else { return 0 }
+        return entries(from: start, until: end).count
     }
 
     func trendPoints(range: TrendRange, metrics: Set<TrendMetric>) -> [TrendPoint] {
-        let starts = (0..<range.bucketCount).reversed().compactMap { offset in
-            calendar.date(byAdding: range.bucketComponent, value: -offset, to: calendar.startOfDay(for: .now))
-        }
-
-        return metrics.flatMap { metric in
-            starts.map { start in
-                let end = calendar.date(byAdding: range.bucketComponent, value: 1, to: start) ?? .now
-                let bucketEntries = entries.filter { $0.date >= start && $0.date < end }
-                let value = Double(bucketEntries.filter { $0.kind == metric.kind }.count)
-                return TrendPoint(metric: metric, date: start, value: value)
+        let today = calendar.startOfDay(for: .now)
+        let metrics = TrendMetric.allCases.filter { metrics.contains($0) }
+        return (0..<range.bucketCount).reversed().flatMap { offset -> [TrendPoint] in
+            guard let start = calendar.date(byAdding: range.bucketComponent, value: -offset, to: today),
+                  let end = calendar.date(byAdding: range.bucketComponent, value: 1, to: start) else { return [] }
+            let counts = countsByKind(in: entries(from: start, until: end))
+            return metrics.map { metric in
+                TrendPoint(metric: metric, date: start, value: Double(counts[metric.kind, default: 0]))
             }
         }
     }
 
     func scoreTrendPoints(range: TrendRange) -> [ScoreTrendPoint] {
-        (0..<range.bucketCount).reversed().compactMap { offset in
-            guard let start = calendar.date(
-                byAdding: range.bucketComponent,
-                value: -offset,
-                to: calendar.startOfDay(for: .now)
-            ) else { return nil }
-            let end = calendar.date(byAdding: range.bucketComponent, value: 1, to: start) ?? .now
-            return ScoreTrendPoint(date: start, score: averageDailyScore(from: start, to: min(end, .now)))
+        let now = scoreReferenceDate
+        let today = calendar.startOfDay(for: now)
+        return (0..<range.bucketCount).reversed().compactMap { offset in
+            guard let start = calendar.date(byAdding: range.bucketComponent, value: -offset, to: today),
+                  let end = calendar.date(byAdding: range.bucketComponent, value: 1, to: start) else { return nil }
+            return ScoreTrendPoint(date: start, score: averageDailyScore(from: start, until: end, asOf: now))
         }
     }
 
-    func trendTotal(for metric: TrendMetric, range: TrendRange) -> Int {
+    func trendTotals(range: TrendRange) -> [CheckInKind: Int] {
         guard let start = calendar.date(
             byAdding: range.bucketComponent,
             value: -(range.bucketCount - 1),
             to: calendar.startOfDay(for: .now)
-        ) else { return 0 }
-        return entries.filter { $0.kind == metric.kind && $0.date >= start }.count
-    }
-
-    func last35Days(for kind: CheckInKind) -> [DaySummary] {
-        let countsByDay = Dictionary(
-            grouping: entries.lazy.filter { $0.kind == kind },
-            by: { calendar.startOfDay(for: $0.date) }
-        ).mapValues(\.count)
-
-        return (0..<35).reversed().compactMap { offset in
-            guard let date = calendar.date(byAdding: .day, value: -offset, to: .now) else { return nil }
-            let day = calendar.startOfDay(for: date)
-            return DaySummary(date: date, count: countsByDay[day, default: 0], score: 0)
-        }
+        ) else { return [:] }
+        return countsByKind(in: entries.prefix(entryBoundary { $0 < start }))
     }
 
     var kindCounts: [(kind: CheckInKind, count: Int)] {
-        let counts = Dictionary(grouping: entries, by: \.kind).mapValues(\.count)
+        let counts = countsByKind(in: entries[...])
         return CheckInKind.allCases.map { kind in
             (kind, counts[kind, default: 0])
         }
         .filter { $0.count > 0 }
         .sorted { $0.count > $1.count }
+    }
+
+    private func countsByKind(in entries: ArraySlice<CheckIn>) -> [CheckInKind: Int] {
+        entries.reduce(into: [:]) { counts, entry in
+            counts[entry.kind, default: 0] += 1
+        }
     }
 
     var recordedDays: Int {
@@ -527,25 +516,24 @@ final class CheckInStore {
             .sorted { $0.date > $1.date }
     }
 
-    var encouragement: String {
-        scoreBand.encouragement
-    }
-
     func aiTrendContext(includeDetailedCategories: Bool, discreetMode: Bool = false) -> String {
-        let recent = recentScoredEntries
+        let now = scoreReferenceDate
+        let currentScore = score
+        let previousWeekStart = history.scoreWindowStart(at: now)
+        let recent = history.entries(from: previousWeekStart, through: now)
         let recentDays = Set(recent.map { calendar.startOfDay(for: $0.date) }).count
-        let previousWeekStart = calendar.date(byAdding: .day, value: -13, to: calendar.startOfDay(for: .now)) ?? .now
-        let thisWeekStart = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: .now)) ?? .now
-        let previousWeekCount = recent.filter { $0.date >= previousWeekStart && $0.date < thisWeekStart }.count
+        let thisWeekStart = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)) ?? now
+        let previousWeekCount = recent.filter { $0.date < thisWeekStart }.count
         let thisWeekCount = recent.filter { $0.date >= thisWeekStart }.count
         let direction = thisWeekCount < previousWeekCount ? "减少" : thisWeekCount > previousWeekCount ? "增加" : "持平"
 
         var lines = [
-            "当前自律指数：\(score)/100（\(scoreBand.title)）",
+            "当前自律指数：\(currentScore)/100（\(ScoreBand.band(for: currentScore).title)）",
             "当前稳定节奏：\(stableDays) 天",
             "成功转移率：\(redirectRate)%",
             "近 14 天共记录 \(recent.count) 次，覆盖 \(recentDays) 天",
             "近 7 天记录次数相较此前 7 天：\(direction)",
+            "指数按天汇总近期记录。规律且频率适中的起飞提供正向支持，过密会影响得分。成功转移有助于恢复，较早记录的影响逐渐淡出。",
             "说明：分数仅用于观察趋势，不代表医学、心理诊断或人的价值。"
         ]
 
@@ -558,99 +546,65 @@ final class CheckInStore {
         return lines.joined(separator: "\n")
     }
 
-    private func save() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+    private func save(changed: [CheckIn] = [], deleted: Set<UUID> = []) {
+        if !deleted.isEmpty { onEntriesDeleted?(deleted, activeCloudKey) }
+        guard let activeCloudKey else {
+            writeLocalEntries(entries)
+            return
+        }
+
+        cloudState.entries = entries
+        cloudState.deletedIDs.formUnion(deleted)
+        for entry in changed { cloudState.pending[entry.id] = .save(entry) }
+        for id in deleted { cloudState.pending[id] = .delete }
+        writeCloudState(cloudState, key: activeCloudKey)
     }
 
-    private func averageDailyScore(from start: Date, to end: Date) -> Double {
-        var date = calendar.startOfDay(for: start)
-        var scores: [Double] = []
-        while date <= end {
-            scores.append(Double(score(at: min(endOfDay(for: date), end))))
+    private func writeLocalEntries(_ entries: [CheckIn]) {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        defaults.set(data, forKey: key)
+        localEntries = entries
+    }
+
+    private func readLocalEntries() -> [CheckIn] {
+        guard let data = defaults.data(forKey: key),
+              let entries = try? JSONDecoder().decode([CheckIn].self, from: data) else { return [] }
+        return entries.sorted(by: Self.newestFirst)
+    }
+
+    private func writeCloudState(_ state: CloudCheckInState, key: String) {
+        guard let data = try? JSONEncoder().encode(state) else { return }
+        defaults.set(data, forKey: "private.checkins.cloud.v1." + key)
+    }
+
+    private func readCloudState(_ key: String) -> CloudCheckInState? {
+        guard let data = defaults.data(forKey: "private.checkins.cloud.v1." + key) else { return nil }
+        return try? JSONDecoder().decode(CloudCheckInState.self, from: data)
+    }
+
+    private static func newestFirst(_ first: CheckIn, _ second: CheckIn) -> Bool {
+        if first.date == second.date { return first.id.uuidString < second.id.uuidString }
+        return first.date > second.date
+    }
+
+    private func averageDailyScore(from start: Date, until end: Date, asOf referenceDate: Date) -> Double {
+        var date = start
+        var total = 0
+        var days = 0
+        while date < end && date <= referenceDate {
             guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { break }
+            let dayEnd = Date(timeIntervalSinceReferenceDate: next.timeIntervalSinceReferenceDate.nextDown)
+            total += history.score(at: min(dayEnd, referenceDate))
+            days += 1
             date = next
         }
-        return scores.isEmpty ? baseScore : scores.reduce(0, +) / Double(scores.count)
+        return days == 0 ? Double(ScoreBreakdown.baseScore) : Double(total) / Double(days)
     }
-
-    private func score(at referenceDate: Date) -> Int {
-        min(100, max(0, Int((baseScore + dynamicAdjustment(at: referenceDate) + stableBonus(at: referenceDate)).rounded())))
-    }
-
-    private func stableBonus(at referenceDate: Date) -> Double {
-        Double(min(stableDays(at: referenceDate), 7)) * 2.2
-    }
-
-    private func dynamicAdjustment(at referenceDate: Date) -> Double {
-        let referenceDay = calendar.startOfDay(for: referenceDate)
-        guard let start = calendar.date(byAdding: .day, value: -13, to: referenceDay) else { return 0 }
-        let relevant = entries
-            .filter { $0.date >= start && $0.date <= referenceDate }
-            .sorted { $0.date < $1.date }
-
-        var repeatedNegativeByDay: [Date: Int] = [:]
-        var recentPressureDates: [Date] = []
-
-        return relevant.reduce(into: 0.0) { total, entry in
-            let entryDay = calendar.startOfDay(for: entry.date)
-            let daysAgo = max(0, calendar.dateComponents([.day], from: entryDay, to: referenceDay).day ?? 0)
-            let recency = max(0.35, 1 - Double(daysAgo) * 0.05)
-            var multiplier = 1.0
-
-            if entry.kind == .explicitContent || entry.kind == .masturbation {
-                let repeats = repeatedNegativeByDay[entryDay, default: 0]
-                multiplier = min(1.75, 1 + Double(repeats) * 0.25)
-                repeatedNegativeByDay[entryDay] = repeats + 1
-                recentPressureDates.append(entry.date)
-            } else if entry.kind == .redirected {
-                let recentPressure = recentPressureDates.filter {
-                    entry.date.timeIntervalSince($0) <= 3 * 24 * 60 * 60
-                }.count
-                multiplier = 1 + min(0.5, Double(recentPressure) * 0.1)
-            }
-
-            total += entry.kind.scoreWeight * recency * multiplier
-        }
-    }
-
-    private func scoreAlert(
-        previousScore: Int,
-        currentScore: Int,
-        kind: CheckInKind,
-        date: Date
-    ) -> ScoreAlert? {
-        guard kind == .explicitContent || kind == .masturbation else { return nil }
-        guard let recentStart = calendar.date(byAdding: .day, value: -13, to: calendar.startOfDay(for: .now)),
-              date >= recentStart
-        else { return nil }
-
-        let drop = previousScore - currentScore
-        if currentScore < 55 {
-            return ScoreAlert(previousScore: previousScore, currentScore: currentScore, reason: .lowScore)
-        }
-        if drop >= 6 {
-            return ScoreAlert(previousScore: previousScore, currentScore: currentScore, reason: .rapidDrop)
-        }
-        return nil
-    }
-
-    private func endOfDay(for date: Date) -> Date {
-        calendar.date(byAdding: DateComponents(day: 1, second: -1), to: calendar.startOfDay(for: date)) ?? date
-    }
-
-    private func load() {
-        guard
-            let data = UserDefaults.standard.data(forKey: key),
-            let decoded = try? JSONDecoder().decode([CheckIn].self, from: data)
-        else { return }
-        entries = decoded.sorted { $0.date > $1.date }
-    }
-
 }
 
 struct CheckInBackupDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
+    static var readableContentTypes: [UTType] { [.json, .plainText] }
+    static var writableContentTypes: [UTType] { [.json] }
     let entries: [CheckIn]
 
     init(entries: [CheckIn] = []) {
@@ -661,10 +615,101 @@ struct CheckInBackupDocument: FileDocument {
         guard let data = configuration.file.regularFileContents else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        entries = try JSONDecoder().decode([CheckIn].self, from: data)
+        entries = try Self.decodeImport(from: data).entries
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: try JSONEncoder().encode(entries))
+        FileWrapper(regularFileWithContents: try Self.encodeEntries(entries))
+    }
+
+    static func encodeEntries(_ entries: [CheckIn]) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try encoder.encode(entries)
+    }
+
+    static func decodeImport(from data: Data) throws -> CheckInImportResult {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer()
+            if let seconds = try? value.decode(Double.self) {
+                // FlyMe and 日常健康记录 store Swift Date values relative to 2001.
+                return Date(timeIntervalSinceReferenceDate: seconds)
+            }
+            let timestamp = try value.decode(String.self)
+            if let date = try? Date(timestamp, strategy: .iso8601) { return date }
+            if let date = try? Date(timestamp, strategy: .iso8601.time(includingFractionalSeconds: true)) { return date }
+            throw DecodingError.dataCorruptedError(in: value, debugDescription: "Invalid record date")
+        }
+        if let native = try? decoder.decode([CheckIn].self, from: data) {
+            return CheckInImportResult(entries: native, skipped: 0)
+        }
+        guard let export = try? decoder.decode(HealthRecordExport.self, from: data) else {
+            throw CheckInImportError.unsupportedFormat
+        }
+        let entries = export.healthRecords.compactMap(\.entry)
+        if entries.isEmpty && !export.healthRecords.isEmpty {
+            throw CheckInImportError.noSupportedRecords
+        }
+        return CheckInImportResult(entries: entries, skipped: export.healthRecords.count - entries.count)
+    }
+}
+
+struct CheckInImportResult: Sendable {
+    let entries: [CheckIn]
+    let skipped: Int
+
+    static func readCopy(from url: URL) async throws -> Self {
+        try await Task.detached(priority: .userInitiated) {
+            guard let data = try? Data(contentsOf: url) else {
+                throw CheckInImportError.unreadableFile
+            }
+            return try CheckInBackupDocument.decodeImport(from: data)
+        }.value
+    }
+}
+
+enum CheckInImportError: LocalizedError {
+    case unreadableFile
+    case unsupportedFormat
+    case noSupportedRecords
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadableFile: "无法读取文件。请确认文件已下载，再重新选择。"
+        case .unsupportedFormat: "文件格式不支持。请选择 FlyMe 备份或「日常健康记录」导出的 JSON。"
+        case .noSupportedRecords: "文件里没有可导入的打卡记录。"
+        }
+    }
+}
+
+private struct HealthRecordExport: Decodable {
+    let healthRecords: [ImportedRecord]
+
+    struct ImportedRecord: Decodable {
+        let entry: CheckIn?
+
+        init(from decoder: Decoder) {
+            entry = try? Record(from: decoder).checkIn()
+        }
+    }
+
+    private struct Record: Decodable {
+        let id: String
+        let kind: String
+        let date: Date
+        let note: String?
+        let subtype: String?
+
+        func checkIn() throws -> CheckIn? {
+            guard let kind = CheckInKind(rawValue: kind) else { return nil }
+            // The export prefixes the original UUID with a timestamp and "_h_".
+            let idSuffix = id.components(separatedBy: "_h_").last ?? id
+            guard let id = UUID(uuidString: idSuffix) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let subtype = subtype.flatMap(MasturbationSubtype.init(rawValue:))
+            return CheckIn(id: id, kind: kind, date: date, note: note ?? "", subtype: subtype)
+        }
     }
 }

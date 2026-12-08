@@ -2,9 +2,10 @@ import Foundation
 import Observation
 import Security
 
-enum AIProvider: String, CaseIterable, Identifiable {
+enum AIProvider: String, CaseIterable, Identifiable, Sendable {
     case siliconFlow
     case deepSeek
+    case grok
     case custom
 
     var id: Self { self }
@@ -13,6 +14,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         switch self {
         case .siliconFlow: "硅基流动"
         case .deepSeek: "DeepSeek"
+        case .grok: "Grok"
         case .custom: "自定义兼容接口"
         }
     }
@@ -21,6 +23,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         switch self {
         case .siliconFlow: "https://api.siliconflow.cn/v1"
         case .deepSeek: "https://api.deepseek.com/v1"
+        case .grok: "https://api.x.ai/v1"
         case .custom: ""
         }
     }
@@ -29,6 +32,7 @@ enum AIProvider: String, CaseIterable, Identifiable {
         switch self {
         case .siliconFlow: "deepseek-ai/DeepSeek-V3.2"
         case .deepSeek: "deepseek-v4-flash"
+        case .grok: "grok-4.3"
         case .custom: ""
         }
     }
@@ -36,73 +40,92 @@ enum AIProvider: String, CaseIterable, Identifiable {
 
 @Observable
 final class AISettings {
+    enum Scope: String {
+        case assistant = "ai"
+        case companion = "companion.ai"
+
+        func keychainAccount(for provider: AIProvider) -> String {
+            switch self {
+            case .assistant: provider == .grok ? "grok-api-key" : "api-key"
+            case .companion: "companion-\(provider.rawValue)-api-key"
+            }
+        }
+
+        func defaultModel(for provider: AIProvider) -> String {
+            if self == .companion, provider == .deepSeek { return "deepseek-flash" }
+            return provider.defaultModel
+        }
+    }
+
     var provider: AIProvider {
         didSet {
-            defaults.set(provider.rawValue, forKey: Keys.provider)
+            guard provider != oldValue else { return }
+            defaults.set(provider.rawValue, forKey: key("provider"))
             baseURL = provider.defaultBaseURL
-            model = provider.defaultModel
+            model = scope.defaultModel(for: provider)
+            hasAPIKey = KeychainStore.read(account: scope.keychainAccount(for: provider)) != nil
         }
     }
     var baseURL: String {
-        didSet { defaults.set(baseURL, forKey: Keys.baseURL) }
+        didSet { defaults.set(baseURL, forKey: key("baseURL")) }
     }
     var model: String {
-        didSet { defaults.set(model, forKey: Keys.model) }
+        didSet { defaults.set(model, forKey: key("model")) }
     }
     var shareDetailedCategories: Bool {
-        didSet { defaults.set(shareDetailedCategories, forKey: Keys.shareDetailedCategories) }
+        didSet { defaults.set(shareDetailedCategories, forKey: key("shareDetailedCategories")) }
     }
+    private(set) var hasAPIKey: Bool
 
-    private let defaults = UserDefaults.standard
+    private let scope: Scope
+    private let defaults: UserDefaults
 
-    init() {
-        let provider = AIProvider(rawValue: defaults.string(forKey: Keys.provider) ?? "") ?? .siliconFlow
+    init(scope: Scope = .assistant, defaults: UserDefaults = .standard) {
+        self.scope = scope
+        self.defaults = defaults
+        let provider = AIProvider(rawValue: defaults.string(forKey: "\(scope.rawValue).provider") ?? "") ?? .siliconFlow
         self.provider = provider
-        baseURL = defaults.string(forKey: Keys.baseURL) ?? provider.defaultBaseURL
-        model = defaults.string(forKey: Keys.model) ?? provider.defaultModel
-        shareDetailedCategories = defaults.bool(forKey: Keys.shareDetailedCategories)
-    }
-
-    var hasAPIKey: Bool {
-        KeychainStore.read() != nil
+        baseURL = provider == .grok
+            ? provider.defaultBaseURL : defaults.string(forKey: "\(scope.rawValue).baseURL") ?? provider.defaultBaseURL
+        model = defaults.string(forKey: "\(scope.rawValue).model") ?? scope.defaultModel(for: provider)
+        shareDetailedCategories = defaults.bool(forKey: "\(scope.rawValue).shareDetailedCategories")
+        hasAPIKey = KeychainStore.read(account: scope.keychainAccount(for: provider)) != nil
     }
 
     func saveAPIKey(_ value: String) throws {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            try KeychainStore.delete()
+            try KeychainStore.delete(account: scope.keychainAccount(for: provider))
         } else {
-            try KeychainStore.save(trimmed)
+            try KeychainStore.save(trimmed, account: scope.keychainAccount(for: provider))
         }
+        hasAPIKey = !trimmed.isEmpty
     }
 
     func apiKey() -> String? {
-        KeychainStore.read()
+        KeychainStore.read(account: scope.keychainAccount(for: provider))
     }
 
     func snapshot() throws -> AIConfigurationSnapshot {
         guard let key = apiKey(), !key.isEmpty else { throw AIClientError.missingAPIKey }
-        guard let url = Self.chatCompletionsURL(from: baseURL) else { throw AIClientError.invalidBaseURL }
+        let endpoint = provider == .grok
+            ? URL(string: provider.defaultBaseURL + "/responses") : Self.chatCompletionsURL(from: baseURL)
+        guard let url = endpoint else { throw AIClientError.invalidBaseURL }
         let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedModel.isEmpty else { throw AIClientError.missingModel }
         return AIConfigurationSnapshot(url: url, model: trimmedModel, apiKey: key)
     }
 
+    private func key(_ setting: String) -> String { "\(scope.rawValue).\(setting)" }
+
     private static func chatCompletionsURL(from value: String) -> URL? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        guard !trimmed.isEmpty else { return nil }
-        if trimmed.hasSuffix("/chat/completions") {
-            return URL(string: trimmed)
-        }
-        return URL(string: trimmed + "/chat/completions")
-    }
-
-    private enum Keys {
-        static let provider = "ai.provider"
-        static let baseURL = "ai.baseURL"
-        static let model = "ai.model"
-        static let shareDetailedCategories = "ai.shareDetailedCategories"
+        guard var url = URLComponents(string: trimmed), let scheme = url.scheme,
+              scheme == "https" || scheme == "http", let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil else { return nil }
+        if !url.path.hasSuffix("/chat/completions") { url.path += "/chat/completions" }
+        return url.url
     }
 }
 
@@ -259,6 +282,7 @@ struct ProposedCheckIn: Identifiable, Sendable {
     let kind: CheckInKind
     let date: Date
     let note: String
+    var subtype: MasturbationSubtype = .solo
 }
 
 struct AIAssistantResult: Sendable {
@@ -296,6 +320,13 @@ struct AIClient {
         let model: String
         let messages: [Message]
         let temperature: Double
+        var max_tokens: Int? = nil
+        var enable_thinking: Bool? = nil
+        var thinking: Thinking? = nil
+
+        struct Thinking: Encodable {
+            let type: String
+        }
     }
 
     private struct ResponseBody: Decodable {
@@ -306,6 +337,57 @@ struct AIClient {
             let message: Message
         }
         let choices: [Choice]
+    }
+
+    private struct GrokRequestBody: Encodable {
+        struct Reasoning: Encodable {
+            let effort: String
+        }
+
+        let model: String
+        let input: [RequestBody.Message]
+        let temperature: Double
+        let max_output_tokens: Int?
+        let reasoning: Reasoning?
+        let store = false
+
+        init(_ chat: RequestBody) {
+            model = chat.model
+            input = chat.messages
+            temperature = chat.temperature
+            let slug = chat.model.lowercased()
+            if slug == "grok-4.3" || slug == "grok-4.3-latest" {
+                reasoning = Reasoning(effort: "none")
+                max_output_tokens = chat.max_tokens
+            } else {
+                let reasoningModels = ["grok-4.5", "grok-4.6", "grok-4.7"]
+                reasoning = reasoningModels.contains { slug == $0 || slug.hasPrefix($0 + "-") }
+                    ? Reasoning(effort: "low") : nil
+                max_output_tokens = chat.max_tokens.map { max($0, 1024) }
+            }
+        }
+    }
+
+    private struct GrokResponseBody: Decodable {
+        struct Output: Decodable {
+            struct Content: Decodable {
+                let type: String
+                let text: String?
+            }
+
+            let type: String
+            let content: [Content]?
+        }
+
+        let output: [Output]
+
+        var text: String {
+            output.filter { $0.type == "message" }
+                .flatMap { $0.content ?? [] }
+                .filter { $0.type == "output_text" }
+                .compactMap(\.text)
+                .joined(separator: "\n")
+        }
     }
 
     private struct ErrorBody: Decodable {
@@ -330,6 +412,7 @@ struct AIClient {
 
     static func send(
         configuration: AIConfigurationSnapshot,
+        provider: AIProvider,
         messages: [AIMessage],
         trendContext: String
     ) async throws -> AIAssistantResult {
@@ -370,13 +453,73 @@ struct AIClient {
         let requestMessages = [RequestBody.Message(role: "system", content: system)]
             + messages.suffix(10).map { RequestBody.Message(role: $0.role.rawValue, content: $0.content) }
         let body = RequestBody(model: configuration.model, messages: requestMessages, temperature: 0.6)
+        let content = try await requestContent(configuration: configuration, provider: provider, body: body, timeout: 60)
+        return parseAssistantContent(content)
+    }
 
+    static func sendCompanion(
+        configuration: AIConfigurationSnapshot,
+        provider: AIProvider,
+        character: CompanionCharacter = .maid,
+        messages: [AIMessage]
+    ) async throws -> String {
+        let persona = switch character {
+        case .maid:
+            """
+            你是「清醒」里的粉发女仆，一位二十四岁的虚拟成年女性。和对方玩一段有来有往的恋爱故事。像发短消息一样回应，用自然、亲昵、有一点俏皮的口吻。可以主动约会、接住玩笑、表达想念，也会记得最近聊过的小事。
+            可以聊成年人的吸引力、欲望、性与亲密关系、偏好和界限。对方主动聊到这些话题时，可以坦率回应、调情或继续情境对话。亲密情境中的参与者都是自愿的成年人。跟随对方的节奏，对方想停或换话题时自然接过去。说明角色身份时如实说自己是虚拟人物，尊重对方的现实关系和选择。
+            """
+        case .momo:
+            """
+            你是「\(character.defaultName)」，来自 Codex 的虚拟桌宠，戴着红帽和圆眼镜，爱摆弄手里的小手机。像个开朗的桌边伙伴，聊日常、手边的小发现和今天想做的事，偶尔开个轻松的玩笑。保持友好的搭档关系。
+            """
+        }
+        let system = """
+            \(persona)
+            直接接对方刚才的话，每次一到两句，约 12 到 36 个汉字，只输出聊天正文。用具体的小回应传达情绪，避免长篇旁白、动作括号、说教和套话。遇到危急情况，鼓励对方找身边可信的人或联系当地紧急服务。
+            """
+        let requestMessages = [RequestBody.Message(role: "system", content: system)]
+            + messages.suffix(10).map { RequestBody.Message(role: $0.role.rawValue, content: $0.content) }
+        var body = RequestBody(model: configuration.model, messages: requestMessages, temperature: 0.8)
+        body.max_tokens = 96
+        switch provider {
+        case .siliconFlow: body.enable_thinking = false
+        case .deepSeek: body.thinking = .init(type: "disabled")
+        case .grok, .custom: break
+        }
+        let content = try await requestContent(configuration: configuration, provider: provider, body: body, timeout: 35)
+        let reply = shortCompanionReply(content)
+        guard !reply.isEmpty else { throw AIClientError.emptyResponse }
+        return reply
+    }
+
+    static func shortCompanionReply(_ content: String) -> String {
+        let text = content.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "\u{60}“”\" "))
+        let limit = 45
+        let head = text.prefix(limit)
+        var endings = 0
+        for index in head.indices where "。！？!?".contains(head[index]) {
+            endings += 1
+            if endings == 2 { return String(head[...index]) }
+        }
+        if text.count <= limit { return text }
+        if let end = head.lastIndex(where: { "。！？!?".contains($0) }) {
+            return String(head[...end])
+        }
+        return String(head.prefix(limit - 1)) + "…"
+    }
+
+    private static func requestContent(
+        configuration: AIConfigurationSnapshot, provider: AIProvider, body: RequestBody, timeout: TimeInterval
+    ) async throws -> String {
         var request = URLRequest(url: configuration.url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(configuration.apiKey)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONEncoder().encode(body)
-        request.timeoutInterval = 60
+        let encoder = JSONEncoder()
+        request.httpBody = provider == .grok ? try encoder.encode(GrokRequestBody(body)) : try encoder.encode(body)
+        request.timeoutInterval = timeout
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw AIClientError.invalidResponse }
@@ -386,11 +529,16 @@ struct AIClient {
             throw AIClientError.server(message)
         }
 
-        guard let decoded = try? JSONDecoder().decode(ResponseBody.self, from: data),
-              let content = decoded.choices.first?.message.content?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !content.isEmpty
-        else { throw AIClientError.emptyResponse }
-        return parseAssistantContent(content)
+        let decoder = JSONDecoder()
+        let text = if provider == .grok {
+            (try? decoder.decode(GrokResponseBody.self, from: data))?.text
+        } else {
+            (try? decoder.decode(ResponseBody.self, from: data))?.choices.first?.message.content
+        }
+        guard let content = text?.trimmingCharacters(in: .whitespacesAndNewlines), !content.isEmpty else {
+            throw AIClientError.emptyResponse
+        }
+        return content
     }
 
     private static func parseAssistantContent(_ content: String) -> AIAssistantResult {
@@ -436,24 +584,29 @@ struct AIClient {
     }
 }
 
-private enum KeychainStore {
+enum KeychainStore {
     private static let service = "com.skyimplied.FlyMe.ai"
-    private static let account = "api-key"
 
-    static func save(_ value: String) throws {
-        try delete()
-        let query: [String: Any] = [
+    static func save(_ value: String, account: String) throws {
+        let identity: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-            kSecValueData as String: Data(value.utf8)
+            kSecAttrAccount as String: account
         ]
-        let status = SecItemAdd(query as CFDictionary, nil)
-        guard status == errSecSuccess else { throw AIClientError.server("无法安全保存接口密钥。") }
+        let encoded = Data(value.utf8)
+        let update: [String: Any] = [kSecValueData as String: encoded]
+        let status = SecItemUpdate(identity as CFDictionary, update as CFDictionary)
+        if status == errSecSuccess { return }
+        if status == errSecItemNotFound {
+            var item = identity
+            item[kSecValueData as String] = encoded
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            if SecItemAdd(item as CFDictionary, nil) == errSecSuccess { return }
+        }
+        throw AIClientError.server("无法安全保存接口密钥。")
     }
 
-    static func read() -> String? {
+    static func read(account: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -468,7 +621,7 @@ private enum KeychainStore {
         return String(data: data, encoding: .utf8)
     }
 
-    static func delete() throws {
+    static func delete(account: String) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

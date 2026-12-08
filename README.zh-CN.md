@@ -21,11 +21,19 @@ FlyMe 帮助用户觉察行为、理解自己的节奏，并记录每一次更�
 
 - **iPhone编译助手 macOS 版**（ZIP 与 DMG）；
 - 最新构建的 **清醒无签名 IPA**，可使用自己的 Apple ID 签名；
-- 包含 iPhone 与 Apple Watch 端的完整源代码。
+- 包含 iPhone App 与小组件的完整源代码。
 
-推荐通过源代码长期使用：先在 Xcode 中登录自己的 Apple ID，并让 iPhone 与 Mac 完成配对；打开 iPhone编译助手，选择本仓库的源代码文件夹，再选择“仅 iPhone”或“iPhone + Watch”。开启自动刷新和菜单栏后台运行后，只要 Mac 与 iPhone 可以连接，助手就会按设定周期重新构建、刷新开发签名，并通过 Wi-Fi 安装清醒。
+推荐通过源代码长期使用：先在 Xcode 中登录自己的 Apple ID，并让 iPhone 与 Mac 完成配对；打开 iPhone编译助手，选择本仓库的源代码文件夹，再选择“仅 iPhone”。开启自动刷新和菜单栏后台运行后，只要 Mac 与 iPhone 可以连接，助手就会按设定周期重新构建、刷新开发签名，并通过 Wi-Fi 安装清醒。
 
 免费 Apple ID 的开发签名通常约 7 天后到期。编译助手不会绕过 Apple 的签名规则，而是在 Mac、Xcode 账号和 iPhone 可用时定期续签，从而让个人设备上的清醒可以长期持续使用。完整设置方法见 [iPhone编译助手说明](docs/FlyMe编译助手.md)。
+
+## 主屏幕小组件
+
+首次使用时打开一次清醒，再长按 iPhone 主屏幕添加「清醒」的「自律概览」。小、中、大三种尺寸都会显示自律指数，分别可添加 1、2、3 项指标。
+
+长按小组件并选择「编辑小组件」，可切换本周或本月统计，查看各项次数及距上次记录的天数。每个小组件可单独选择「跟随 App」「低调显示」或「显示完整名称」。低调显示以「私密 A」等代号代替敏感指标名称。
+
+从源码签名安装时，请在 Xcode 的 **Signing & Capabilities** 中为 `FlyMe` 和 `FlyMeWidgets` 使用同一个开发团队，并确认两个目标的描述文件均包含 `group.com.skyimplied.FlyMe` App Group。
 
 ## 界面预览
 
@@ -65,28 +73,9 @@ FlyMe 帮助用户觉察行为、理解自己的节奏，并记录每一次更�
 
 历史页面结合可切换的 35 天指标矩阵、日历回看与记录管理；设置页面集中管理隐私、反馈偏好、手动备份和低调显示。
 
-### Apple Watch 与动感起飞
+## Google 登录与云同步
 
-<p align="center">
-  <img src="./photos/现已支持Apple Watch端.png" alt="FlyMe 现已支持 Apple Watch" width="90%">
-</p>
-
-<p align="center">
-  <img src="./photos/动感起飞功能可以设定目标.png" alt="动感起飞目标设定" width="45%">
-  <img src="./photos/动感起飞功能排行榜功能.png" alt="动感起飞排行榜" width="45%">
-</p>
-
-<p align="center">
-  <img src="./photos/快速记录_Watch.png" alt="Apple Watch 快速记录" width="45%">
-  <img src="./photos/同步iPhone端最近记录.png" alt="同步 iPhone 最近记录" width="45%">
-</p>
-
-<p align="center">
-  <img src="./photos/完整记录_watch.png" alt="Apple Watch 完整记录" width="45%">
-  <img src="./photos/watch端独占功能_动感起飞_记录自慰的频率次数和时间.png" alt="Watch 端独占动感起飞" width="45%">
-</p>
-
-FlyMe 现已原生支持 Apple Watch，通过 iPhone 与 Watch 之间的无缝连接，快速记录、历史回看与 Watch 端独占的动感起飞功能都可直接在腕上完成。
+支持通过 Google 账号在 iPhone 间自动同步打卡记录。自建安装包可按 [Firebase 配置说明](docs/Firebase.md) 启用。
 
 ## AI 助手
 
@@ -106,12 +95,15 @@ FlyMe 现已原生支持 Apple Watch，通过 iPhone 与 Watch 之间的无缝�
 ## 自律指数
 
 - 在首页持续查看根据记录变化的自律指数
-- 指数综合考虑近期行为、稳定天数与成功转移次数
+- 指数按天汇总近 14 天记录。起飞节奏规律且频率适中时加分，间隔过短或一周内过密时扣分。明显超频的影响高于单次看黄。
+- 看黄记录同日重复的影响逐次减小。较早记录的影响会逐渐淡出。
+- 成功转移帮助恢复指数。欲望来袭、房事和遗精只用于回顾，稳定节奏天数独立展示。
 - 点击指数即可查看完整的计算逻辑与评分说明
 - 通过独立的得分趋势图观察长期变化
 
 ## 趋势与统计
 
+- 趋势页顶部的「自律地图」使用 Apple 地图。开启地点记录后，「记录此刻」会把地点保存在本机，可按指标筛选并切换全览、附近、城市和区域视角。
 - 在同一张趋势图中对比六项指标的发生次数
 - 自由勾选需要同时展示的指标
 - 支持近一周、近一个月、近半年与近一年范围切换
@@ -133,25 +125,9 @@ FlyMe 现已原生支持 Apple Watch，通过 iPhone 与 Watch 之间的无缝�
 - 可以分别开启或关闭成功音效与触感反馈
 - 支持手动备份与恢复记录，可自行选择 iCloud Drive 等保存位置
 
-## Apple Watch
-
-- 在手表上直接记录六类事件，与 iPhone 体验一致
-- 浏览完整历史记录与从 iPhone 同步的近期记录
-- 手表首页一键快速记录
-- 通过 WatchConnectivity 自动同步 iPhone 端的最近记录
-- 专为小屏幕调校的原生 watchOS SwiftUI 界面
-
 ## 本地编译助手
 
-仓库内置原生 macOS 可视化编译助手，可选择 IPA 或源代码文件夹、选择“仅 iPhone”或“iPhone + Watch”，支持菜单栏静默运行，并在设备可连接时定时自动签名安装；同时保留命令行模式。可直接前往 [Release 页面](https://github.com/SkyImplied/dopamine-tracker/releases/latest) 下载，详见 [iPhone编译助手](docs/FlyMe编译助手.md)。
-
-## 动感起飞
-
-- 为自慰行为设定个性化频率目标
-- 通过动画反馈直观追踪目标进度
-- Watch 端独占：直接在 Apple Watch 上记录频率、时长与时间
-- 排行榜式排名展示自律追踪成绩
-- 所有数据仅保存在本地，在设备间安全同步
+仓库内置原生 macOS 可视化编译助手，可选择 IPA 或源代码文件夹、选择“仅 iPhone”，支持菜单栏静默运行，并在设备可连接时定时自动签名安装；同时保留命令行模式。可直接前往 [Release 页面](https://github.com/SkyImplied/dopamine-tracker/releases/latest) 下载，详见 [iPhone编译助手](docs/FlyMe编译助手.md)。
 
 ## 视觉设计
 

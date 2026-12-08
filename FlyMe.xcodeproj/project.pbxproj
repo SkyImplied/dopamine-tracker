@@ -14,34 +14,60 @@
 		B00000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000005 /* Assets.xcassets */; };
 		B00000000000000000000006 /* AIModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000006 /* AIModels.swift */; };
 		B00000000000000000000007 /* AIView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000007 /* AIView.swift */; };
-		B00000000000000000000008 /* PhoneWatchConnectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000008 /* PhoneWatchConnectivity.swift */; };
-		D00000000000000000000001 /* FlyMeWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000011 /* FlyMeWatchApp.swift */; };
-		D00000000000000000000002 /* WatchCheckInStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000012 /* WatchCheckInStore.swift */; };
-		D00000000000000000000003 /* WatchHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000013 /* WatchHomeView.swift */; };
-		D00000000000000000000004 /* FlyMe Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = D00000000000000000000010 /* FlyMe Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		D00000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D00000000000000000000015 /* Assets.xcassets */; };
+		B00000000000000000000009 /* HistoryCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000009 /* HistoryCalendar.swift */; };
+		B0000000000000000000000A /* MasturbationSubtype.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000000A /* MasturbationSubtype.swift */; };
+		B0000000000000000000000B /* MasturbationChoiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000000B /* MasturbationChoiceView.swift */; };
+		B0000000000000000000000C /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000000C /* HistoryView.swift */; };
+		B00000000000000000000010 /* CloudAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000010 /* CloudAccount.swift */; };
+		B00000000000000000000011 /* CloudAccountSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000011 /* CloudAccountSettings.swift */; };
+		E00000000000000000000011 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000001 /* FirebaseCore */; };
+		E00000000000000000000012 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000002 /* FirebaseAuth */; };
+		E00000000000000000000013 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000003 /* FirebaseFirestore */; };
+		E00000000000000000000014 /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = E00000000000000000000004 /* GoogleSignInSwift */; };
+		B00000000000000000000013 /* FriendsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000013 /* FriendsStore.swift */; };
+		B00000000000000000000014 /* FriendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000014 /* FriendsView.swift */; };
+		F00000000000000000000001 /* CheckInMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000011 /* CheckInMetrics.swift */; };
+		F00000000000000000000002 /* CheckInHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000012 /* CheckInHistory.swift */; };
+		F00000000000000000000003 /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000013 /* WidgetData.swift */; };
+		F00000000000000000000004 /* WidgetSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000014 /* WidgetSync.swift */; };
+		F00000000000000000000005 /* CheckInMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000011 /* CheckInMetrics.swift */; };
+		F00000000000000000000006 /* CheckInHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000012 /* CheckInHistory.swift */; };
+		F00000000000000000000007 /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000013 /* WidgetData.swift */; };
+		F00000000000000000000008 /* FlyMeWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000015 /* FlyMeWidget.swift */; };
+		F00000000000000000000009 /* WidgetSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000016 /* WidgetSettings.swift */; };
+		F0000000000000000000000A /* DisciplineWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00000000000000000000017 /* DisciplineWidgetView.swift */; };
+		F0000000000000000000000B /* FlyMeWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = F00000000000000000000010 /* FlyMeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B00000000000000000000015 /* CheckInLocationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000015 /* CheckInLocationStore.swift */; };
+		B00000000000000000000016 /* DisciplineMapCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000016 /* DisciplineMapCard.swift */; };
+		B00000000000000000000017 /* CompanionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000017 /* CompanionStore.swift */; };
+		B00000000000000000000018 /* CompanionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000018 /* CompanionViews.swift */; };
+		B0000000000000000000001A /* CompanionPet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001A /* CompanionPet.swift */; };
+		B0000000000000000000001B /* CompanionEconomy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001B /* CompanionEconomy.swift */; };
+		B0000000000000000000001C /* CompanionShop.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001C /* CompanionShop.swift */; };
+		B0000000000000000000001D /* CompanionVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001D /* CompanionVoice.swift */; };
+		B0000000000000000000001E /* CompanionMomo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001E /* CompanionMomo.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		D00000000000000000000030 /* PBXContainerItemProxy */ = {
+		F00000000000000000000030 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A00000000000000000000001 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = D00000000000000000000020;
-			remoteInfo = "FlyMe Watch App";
+			remoteGlobalIDString = F00000000000000000000020;
+			remoteInfo = FlyMeWidgets;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		D00000000000000000000040 /* Embed Watch Content */ = {
+		F00000000000000000000040 /* Embed App Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
-			dstSubfolderSpec = 16;
+			dstPath = "";
+			dstSubfolderSpec = 13;
 			files = (
-				D00000000000000000000004 /* FlyMe Watch App.app in Embed Watch Content */,
+				F0000000000000000000000B /* FlyMeWidgets.appex in Embed App Extensions */,
 			);
-			name = "Embed Watch Content";
+			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -55,13 +81,37 @@
 		C00000000000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C00000000000000000000006 /* AIModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIModels.swift; sourceTree = "<group>"; };
 		C00000000000000000000007 /* AIView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIView.swift; sourceTree = "<group>"; };
-		C00000000000000000000008 /* PhoneWatchConnectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneWatchConnectivity.swift; sourceTree = "<group>"; };
-		D00000000000000000000010 /* FlyMe Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "FlyMe Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		D00000000000000000000011 /* FlyMeWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlyMeWatchApp.swift; sourceTree = "<group>"; };
-		D00000000000000000000012 /* WatchCheckInStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchCheckInStore.swift; sourceTree = "<group>"; };
-		D00000000000000000000013 /* WatchHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHomeView.swift; sourceTree = "<group>"; };
-		D00000000000000000000014 /* FlyMeWatchApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FlyMeWatchApp.entitlements; sourceTree = "<group>"; };
-		D00000000000000000000015 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C00000000000000000000009 /* HistoryCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryCalendar.swift; sourceTree = "<group>"; };
+		C0000000000000000000000A /* MasturbationSubtype.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MasturbationSubtype.swift; sourceTree = "<group>"; };
+		C0000000000000000000000B /* MasturbationChoiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MasturbationChoiceView.swift; sourceTree = "<group>"; };
+		C0000000000000000000000C /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
+		C0000000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		C0000000000000000000000F /* FlyMe-iCloud.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "FlyMe-iCloud.entitlements"; sourceTree = "<group>"; };
+		C00000000000000000000010 /* CloudAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAccount.swift; sourceTree = "<group>"; };
+		C00000000000000000000011 /* CloudAccountSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudAccountSettings.swift; sourceTree = "<group>"; };
+		C00000000000000000000012 /* CloudAccount.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = CloudAccount.xcconfig; sourceTree = "<group>"; };
+		C00000000000000000000013 /* FriendsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsStore.swift; sourceTree = "<group>"; };
+		C00000000000000000000014 /* FriendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendsView.swift; sourceTree = "<group>"; };
+		F00000000000000000000010 /* FlyMeWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FlyMeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F00000000000000000000011 /* CheckInMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInMetrics.swift; sourceTree = "<group>"; };
+		F00000000000000000000012 /* CheckInHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInHistory.swift; sourceTree = "<group>"; };
+		F00000000000000000000013 /* WidgetData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetData.swift; sourceTree = "<group>"; };
+		F00000000000000000000014 /* WidgetSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSync.swift; sourceTree = "<group>"; };
+		F00000000000000000000015 /* FlyMeWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlyMeWidget.swift; sourceTree = "<group>"; };
+		F00000000000000000000016 /* WidgetSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSettings.swift; sourceTree = "<group>"; };
+		F00000000000000000000017 /* DisciplineWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisciplineWidgetView.swift; sourceTree = "<group>"; };
+		F00000000000000000000018 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F00000000000000000000019 /* FlyMeWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FlyMeWidgets.entitlements; sourceTree = "<group>"; };
+		F0000000000000000000001A /* FlyMe.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FlyMe.entitlements; sourceTree = "<group>"; };
+		C00000000000000000000015 /* CheckInLocationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckInLocationStore.swift; sourceTree = "<group>"; };
+		C00000000000000000000016 /* DisciplineMapCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisciplineMapCard.swift; sourceTree = "<group>"; };
+		C00000000000000000000017 /* CompanionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionStore.swift; sourceTree = "<group>"; };
+		C00000000000000000000018 /* CompanionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionViews.swift; sourceTree = "<group>"; };
+		C0000000000000000000001A /* CompanionPet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionPet.swift; sourceTree = "<group>"; };
+		C0000000000000000000001B /* CompanionEconomy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionEconomy.swift; sourceTree = "<group>"; };
+		C0000000000000000000001C /* CompanionShop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionShop.swift; sourceTree = "<group>"; };
+		C0000000000000000000001D /* CompanionVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionVoice.swift; sourceTree = "<group>"; };
+		C0000000000000000000001E /* CompanionMomo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionMomo.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -69,10 +119,14 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E00000000000000000000014 /* GoogleSignInSwift in Frameworks */,
+				E00000000000000000000013 /* FirebaseFirestore in Frameworks */,
+				E00000000000000000000012 /* FirebaseAuth in Frameworks */,
+				E00000000000000000000011 /* FirebaseCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D00000000000000000000042 /* Frameworks */ = {
+		F00000000000000000000042 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -86,7 +140,8 @@
 			isa = PBXGroup;
 			children = (
 				A00000000000000000000009 /* FlyMe */,
-				D00000000000000000000009 /* FlyMe Watch App */,
+				F00000000000000000000021 /* FlyMeShared */,
+				F00000000000000000000022 /* FlyMeWidgets */,
 				A00000000000000000000004 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -95,7 +150,7 @@
 			isa = PBXGroup;
 			children = (
 				A00000000000000000000008 /* FlyMe.app */,
-				D00000000000000000000010 /* FlyMe Watch App.app */,
+				F00000000000000000000010 /* FlyMeWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -107,24 +162,55 @@
 				C00000000000000000000002 /* Models.swift */,
 				C00000000000000000000003 /* Visuals.swift */,
 				C00000000000000000000004 /* RootView.swift */,
+				C00000000000000000000016 /* DisciplineMapCard.swift */,
+				C00000000000000000000018 /* CompanionViews.swift */,
+				C0000000000000000000001A /* CompanionPet.swift */,
+				C0000000000000000000001C /* CompanionShop.swift */,
+				C0000000000000000000001B /* CompanionEconomy.swift */,
+				C00000000000000000000017 /* CompanionStore.swift */,
+				C0000000000000000000001D /* CompanionVoice.swift */,
+				C0000000000000000000001E /* CompanionMomo.swift */,
+				C00000000000000000000015 /* CheckInLocationStore.swift */,
 				C00000000000000000000005 /* Assets.xcassets */,
 				C00000000000000000000006 /* AIModels.swift */,
 				C00000000000000000000007 /* AIView.swift */,
-				C00000000000000000000008 /* PhoneWatchConnectivity.swift */,
+				C00000000000000000000009 /* HistoryCalendar.swift */,
+				C0000000000000000000000A /* MasturbationSubtype.swift */,
+				C0000000000000000000000B /* MasturbationChoiceView.swift */,
+				C0000000000000000000000C /* HistoryView.swift */,
+				C0000000000000000000000E /* Info.plist */,
+				C00000000000000000000010 /* CloudAccount.swift */,
+				C00000000000000000000011 /* CloudAccountSettings.swift */,
+				C00000000000000000000014 /* FriendsView.swift */,
+				C00000000000000000000013 /* FriendsStore.swift */,
+				C00000000000000000000012 /* CloudAccount.xcconfig */,
+				F00000000000000000000014 /* WidgetSync.swift */,
+				F0000000000000000000001A /* FlyMe.entitlements */,
+				C0000000000000000000000F /* FlyMe-iCloud.entitlements */,
 			);
 			path = FlyMe;
 			sourceTree = "<group>";
 		};
-		D00000000000000000000009 /* FlyMe Watch App */ = {
+		F00000000000000000000021 /* FlyMeShared */ = {
 			isa = PBXGroup;
 			children = (
-				D00000000000000000000015 /* Assets.xcassets */,
-				D00000000000000000000011 /* FlyMeWatchApp.swift */,
-				D00000000000000000000012 /* WatchCheckInStore.swift */,
-				D00000000000000000000013 /* WatchHomeView.swift */,
-				D00000000000000000000014 /* FlyMeWatchApp.entitlements */,
+				F00000000000000000000011 /* CheckInMetrics.swift */,
+				F00000000000000000000012 /* CheckInHistory.swift */,
+				F00000000000000000000013 /* WidgetData.swift */,
 			);
-			path = "FlyMe Watch App";
+			path = FlyMeShared;
+			sourceTree = "<group>";
+		};
+		F00000000000000000000022 /* FlyMeWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				F00000000000000000000015 /* FlyMeWidget.swift */,
+				F00000000000000000000016 /* WidgetSettings.swift */,
+				F00000000000000000000017 /* DisciplineWidgetView.swift */,
+				F00000000000000000000018 /* Info.plist */,
+				F00000000000000000000019 /* FlyMeWidgets.entitlements */,
+			);
+			path = FlyMeWidgets;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -137,38 +223,40 @@
 				A00000000000000000000005 /* Sources */,
 				A00000000000000000000006 /* Frameworks */,
 				A00000000000000000000007 /* Resources */,
-				D00000000000000000000040 /* Embed Watch Content */,
+				F00000000000000000000040 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				D00000000000000000000031 /* PBXTargetDependency */,
+				F00000000000000000000031 /* PBXTargetDependency */,
 			);
 			name = FlyMe;
 			packageProductDependencies = (
+				E00000000000000000000004 /* GoogleSignInSwift */,
+				E00000000000000000000003 /* FirebaseFirestore */,
+				E00000000000000000000002 /* FirebaseAuth */,
+				E00000000000000000000001 /* FirebaseCore */,
 			);
 			productName = FlyMe;
 			productReference = A00000000000000000000008 /* FlyMe.app */;
 			productType = "com.apple.product-type.application";
 		};
-		D00000000000000000000020 /* FlyMe Watch App */ = {
+		F00000000000000000000020 /* FlyMeWidgets */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = D00000000000000000000060 /* Build configuration list for PBXNativeTarget "FlyMe Watch App" */;
+			buildConfigurationList = F00000000000000000000060 /* Build configuration list for PBXNativeTarget "FlyMeWidgets" */;
 			buildPhases = (
-				D00000000000000000000041 /* Sources */,
-				D00000000000000000000042 /* Frameworks */,
-				D00000000000000000000043 /* Resources */,
+				F00000000000000000000041 /* Sources */,
+				F00000000000000000000042 /* Frameworks */,
+				F00000000000000000000043 /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
-			name = "FlyMe Watch App";
-			packageProductDependencies = (
-			);
-			productName = "FlyMe Watch App";
-			productReference = D00000000000000000000010 /* FlyMe Watch App.app */;
-			productType = "com.apple.product-type.application";
+			name = FlyMeWidgets;
+			productName = FlyMeWidgets;
+			productReference = F00000000000000000000010 /* FlyMeWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -182,9 +270,15 @@
 				TargetAttributes = {
 					A00000000000000000000002 = {
 						CreatedOnToolsVersion = 26.5;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = { enabled = 1; };
+						};
 					};
-					D00000000000000000000020 = {
+					F00000000000000000000020 = {
 						CreatedOnToolsVersion = 26.5;
+						SystemCapabilities = {
+							com.apple.ApplicationGroups.iOS = { enabled = 1; };
+						};
 					};
 				};
 			};
@@ -198,12 +292,16 @@
 				"zh-Hans",
 			);
 			mainGroup = A00000000000000000000003;
+			packageReferences = (
+				E00000000000000000000021 /* firebase-ios-sdk */,
+				E00000000000000000000022 /* GoogleSignIn-iOS */,
+			);
 			productRefGroup = A00000000000000000000004 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				A00000000000000000000002 /* FlyMe */,
-				D00000000000000000000020 /* FlyMe Watch App */,
+				F00000000000000000000020 /* FlyMeWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -217,11 +315,10 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D00000000000000000000043 /* Resources */ = {
+		F00000000000000000000043 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D00000000000000000000005 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -233,34 +330,93 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000001 /* FlyMeApp.swift in Sources */,
+				F00000000000000000000001 /* CheckInMetrics.swift in Sources */,
+				F00000000000000000000002 /* CheckInHistory.swift in Sources */,
+				F00000000000000000000003 /* WidgetData.swift in Sources */,
+				F00000000000000000000004 /* WidgetSync.swift in Sources */,
 				B00000000000000000000002 /* Models.swift in Sources */,
 				B00000000000000000000003 /* Visuals.swift in Sources */,
 				B00000000000000000000004 /* RootView.swift in Sources */,
+				B00000000000000000000016 /* DisciplineMapCard.swift in Sources */,
+				B00000000000000000000018 /* CompanionViews.swift in Sources */,
+				B0000000000000000000001A /* CompanionPet.swift in Sources */,
+				B0000000000000000000001C /* CompanionShop.swift in Sources */,
+				B0000000000000000000001B /* CompanionEconomy.swift in Sources */,
+				B00000000000000000000017 /* CompanionStore.swift in Sources */,
+				B0000000000000000000001D /* CompanionVoice.swift in Sources */,
+				B0000000000000000000001E /* CompanionMomo.swift in Sources */,
+				B00000000000000000000015 /* CheckInLocationStore.swift in Sources */,
 				B00000000000000000000006 /* AIModels.swift in Sources */,
 				B00000000000000000000007 /* AIView.swift in Sources */,
-				B00000000000000000000008 /* PhoneWatchConnectivity.swift in Sources */,
+				B00000000000000000000009 /* HistoryCalendar.swift in Sources */,
+				B0000000000000000000000A /* MasturbationSubtype.swift in Sources */,
+				B0000000000000000000000B /* MasturbationChoiceView.swift in Sources */,
+				B0000000000000000000000C /* HistoryView.swift in Sources */,
+				B00000000000000000000010 /* CloudAccount.swift in Sources */,
+				B00000000000000000000011 /* CloudAccountSettings.swift in Sources */,
+				B00000000000000000000014 /* FriendsView.swift in Sources */,
+				B00000000000000000000013 /* FriendsStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D00000000000000000000041 /* Sources */ = {
+		F00000000000000000000041 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D00000000000000000000001 /* FlyMeWatchApp.swift in Sources */,
-				D00000000000000000000002 /* WatchCheckInStore.swift in Sources */,
-				D00000000000000000000003 /* WatchHomeView.swift in Sources */,
+				F00000000000000000000005 /* CheckInMetrics.swift in Sources */,
+				F00000000000000000000006 /* CheckInHistory.swift in Sources */,
+				F00000000000000000000007 /* WidgetData.swift in Sources */,
+				F00000000000000000000008 /* FlyMeWidget.swift in Sources */,
+				F00000000000000000000009 /* WidgetSettings.swift in Sources */,
+				F0000000000000000000000A /* DisciplineWidgetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		D00000000000000000000031 /* PBXTargetDependency */ = {
+		F00000000000000000000031 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = D00000000000000000000020 /* FlyMe Watch App */;
-			targetProxy = D00000000000000000000030 /* PBXContainerItemProxy */;
+			target = F00000000000000000000020 /* FlyMeWidgets */;
+			targetProxy = F00000000000000000000030 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		E00000000000000000000021 /* firebase-ios-sdk */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
+			requirement = {kind = exactVersion; version = 12.19.3; };
+		};
+		E00000000000000000000022 /* GoogleSignIn-iOS */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS.git";
+			requirement = {kind = exactVersion; version = 9.2.0; };
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		E00000000000000000000001 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E00000000000000000000021 /* firebase-ios-sdk */;
+			productName = FirebaseCore;
+		};
+		E00000000000000000000002 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E00000000000000000000021 /* firebase-ios-sdk */;
+			productName = FirebaseAuth;
+		};
+		E00000000000000000000003 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E00000000000000000000021 /* firebase-ios-sdk */;
+			productName = FirebaseFirestore;
+		};
+		E00000000000000000000004 /* GoogleSignInSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E00000000000000000000022 /* GoogleSignIn-iOS */;
+			productName = GoogleSignInSwift;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A00000000000000000000012 /* Debug */ = {
@@ -284,13 +440,16 @@
 		};
 		A00000000000000000000014 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C00000000000000000000012 /* CloudAccount.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = "$(FLYME_ICLOUD_DOCUMENTS_ENTITLEMENTS)";
 				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = XDDKA9697J;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FlyMe/Info.plist;
 				INFOPLIST_KEY_CFBundleDevelopmentRegion = "zh-Hans";
 				INFOPLIST_KEY_CFBundleDisplayName = "清醒";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
@@ -313,13 +472,16 @@
 		};
 		A00000000000000000000015 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C00000000000000000000012 /* CloudAccount.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_ENTITLEMENTS = "$(FLYME_ICLOUD_DOCUMENTS_ENTITLEMENTS)";
 				CURRENT_PROJECT_VERSION = 4;
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = XDDKA9697J;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FlyMe/Info.plist;
 				INFOPLIST_KEY_CFBundleDevelopmentRegion = "zh-Hans";
 				INFOPLIST_KEY_CFBundleDisplayName = "清醒";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
@@ -340,74 +502,69 @@
 			};
 			name = Release;
 		};
-		D00000000000000000000061 /* Debug */ = {
+		F00000000000000000000061 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
-				CODE_SIGN_ENTITLEMENTS = "FlyMe Watch App/FlyMeWatchApp.entitlements";
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(FLYME_WIDGET_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = XDDKA9697J;
+				FLYME_WIDGET_ENTITLEMENTS = FlyMeWidgets/FlyMeWidgets.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FlyMeWidgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "清醒";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "清醒需要读取心率，用于动感起飞页面显示运动中的心率。";
-				INFOPLIST_KEY_NSMotionUsageDescription = "清醒需要读取手表运动数据，用于估算动感起飞页面的次数和频率。";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.skyimplied.FlyMe;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 3.1;
-				"OTHER_CODE_SIGN_FLAGS[sdk=watchos*]" = "$(inherited)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.skyimplied.FlyMe.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.skyimplied.FlyMe.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
+				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "watchos watchsimulator";
-				STRIP_INSTALLED_PRODUCT = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
-		D00000000000000000000062 /* Release */ = {
+		F00000000000000000000062 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = NO;
-				CODE_SIGN_ENTITLEMENTS = "FlyMe Watch App/FlyMeWatchApp.entitlements";
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "$(FLYME_WIDGET_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 4;
+				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = XDDKA9697J;
+				FLYME_WIDGET_ENTITLEMENTS = FlyMeWidgets/FlyMeWidgets.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FlyMeWidgets/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "清醒";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "清醒需要读取心率，用于动感起飞页面显示运动中的心率。";
-				INFOPLIST_KEY_NSMotionUsageDescription = "清醒需要读取手表运动数据，用于估算动感起飞页面的次数和频率。";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.skyimplied.FlyMe;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 3.1;
-				"OTHER_CODE_SIGN_FLAGS[sdk=watchos*]" = "$(inherited)";
-				PRODUCT_BUNDLE_IDENTIFIER = com.skyimplied.FlyMe.watchkitapp;
+				PRODUCT_BUNDLE_IDENTIFIER = com.skyimplied.FlyMe.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = watchos;
+				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "watchos watchsimulator";
-				STRIP_INSTALLED_PRODUCT = NO;
-				SWIFT_COMPILATION_MODE = wholemodule;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 26.0;
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -432,11 +589,11 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		D00000000000000000000060 /* Build configuration list for PBXNativeTarget "FlyMe Watch App" */ = {
+		F00000000000000000000060 /* Build configuration list for PBXNativeTarget "FlyMeWidgets" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				D00000000000000000000061 /* Debug */,
-				D00000000000000000000062 /* Release */,
+				F00000000000000000000061 /* Debug */,
+				F00000000000000000000062 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

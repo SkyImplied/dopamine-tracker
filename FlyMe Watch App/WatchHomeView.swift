@@ -20,12 +20,11 @@ struct WatchHomeView: View {
                     PageBackdrop(style: .quick) {
                         QuickCheckInPage(
                             discreetMode: discreetMode,
-                            onSave: save
+                            onSave: { save($0) }
                         )
                     }
                     PageBackdrop(style: .allRecords) {
                         AllCheckInsPage(
-                            store: store,
                             discreetMode: discreetMode,
                             onSave: save
                         )
@@ -62,8 +61,8 @@ struct WatchHomeView: View {
         .animation(.easeInOut(duration: 0.22), value: successKind?.rawValue)
     }
 
-    private func save(_ kind: WatchCheckInKind) {
-        store.add(kind)
+    private func save(_ kind: WatchCheckInKind, subtype: MasturbationSubtype? = nil) {
+        store.add(kind, subtype: subtype)
         savedTrigger += 1
         presentSuccess(kind)
     }
@@ -244,9 +243,12 @@ private struct QuickCheckInPage: View {
 }
 
 private struct AllCheckInsPage: View {
-    let store: WatchCheckInStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let discreetMode: Bool
-    let onSave: (WatchCheckInKind) -> Void
+    let onSave: (WatchCheckInKind, MasturbationSubtype?) -> Void
+    @State private var choosingMasturbationSubtype = false
+    @State private var pendingSubtype: MasturbationSubtype?
+    @State private var choiceAppeared = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 7),
@@ -262,7 +264,11 @@ private struct AllCheckInsPage: View {
             LazyVGrid(columns: columns, spacing: 7) {
                 ForEach(WatchCheckInKind.allCases) { kind in
                     Button {
-                        onSave(kind)
+                        if kind == .masturbation {
+                            choosingMasturbationSubtype = true
+                        } else {
+                            onSave(kind, nil)
+                        }
                     } label: {
                         VStack(spacing: 5) {
                             Image(systemName: kind.symbol(discreetMode: discreetMode))
@@ -280,6 +286,41 @@ private struct AllCheckInsPage: View {
                     .accessibilityLabel("记录\(kind.title(discreetMode: discreetMode))")
                 }
             }
+        }
+        .sheet(isPresented: $choosingMasturbationSubtype, onDismiss: {
+            if let pendingSubtype {
+                self.pendingSubtype = nil
+                onSave(.masturbation, pendingSubtype)
+            }
+        }) {
+            ScrollView {
+                VStack(spacing: 6) {
+                    Image(systemName: WatchCheckInKind.masturbation.symbol(discreetMode: discreetMode))
+                        .font(.title3)
+                        .foregroundStyle(.purple)
+                        .symbolEffect(.bounce, value: choiceAppeared)
+                        .symbolEffectsRemoved(reduceMotion)
+                        .accessibilityHidden(true)
+                    Text(WatchCheckInKind.masturbation.title(discreetMode: discreetMode))
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+
+                    ForEach(MasturbationSubtype.allCases) { subtype in
+                        let assisted = subtype == .assisted
+                        Button {
+                            pendingSubtype = subtype
+                            choosingMasturbationSubtype = false
+                        } label: {
+                            Label(assisted ? "他人协助" : "自己", systemImage: assisted ? "person.2.fill" : "person.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 35, alignment: .leading)
+                        }
+                        .tint(assisted ? .pink : .purple)
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+            .onAppear { choiceAppeared.toggle() }
         }
     }
 }
@@ -302,7 +343,7 @@ private struct RecentCheckInsPage: View {
                         Image(systemName: entry.kind.symbol(discreetMode: discreetMode))
                             .frame(width: 20)
                             .foregroundStyle(kindTint(entry.kind))
-                        Text(entry.kind.title(discreetMode: discreetMode))
+                        Text(entry.title(discreetMode: discreetMode))
                             .font(.caption)
                             .lineLimit(1)
                         Spacer()

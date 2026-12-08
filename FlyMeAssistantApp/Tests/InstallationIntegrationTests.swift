@@ -84,7 +84,7 @@ final class InstallationIntegrationTests: XCTestCase {
         XCTAssertTrue(message.contains("签名后的 IPA"))
     }
 
-    func testSourceWithWatchBuildAndInstall() throws {
+    func testIPhoneSourceBuildAndInstallWithLegacyWatchPreference() throws {
         let (device, identity) = try environment()
         let project = try SourceProjectService.resolve(in: repositoryRoot)
         let scheme = project.schemes.first(where: { $0 == "FlyMe" }) ?? project.schemes[0]

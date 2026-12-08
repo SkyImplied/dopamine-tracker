@@ -26,3 +26,7 @@ data/
 
 # Build distributions
 dist/
+
+# Local Firebase project configuration
+GoogleService-Info.plist
+CloudAccount.local.xcconfig
