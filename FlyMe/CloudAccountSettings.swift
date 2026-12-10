@@ -8,28 +8,44 @@ struct CloudAccountSettingsLink: View {
         NavigationLink {
             CloudAccountSettings()
         } label: {
-            GlassCard {
-                HStack(spacing: 10) {
-                    Label("账号与云同步", systemImage: "person.crop.circle")
-                        .font(.headline)
+            GlassCard(tint: cloud.isSignedIn ? .flyMeMint : .flyMeAccent, padding: 14, cornerRadius: FlyMeRadius.lg) {
+                HStack(spacing: 12) {
+                    ModuleIconBadge(
+                        symbol: cloud.isSignedIn ? "icloud.fill" : "person.crop.circle.fill",
+                        tint: cloud.isSignedIn ? .flyMeMint : .flyMeAccent,
+                        size: 36,
+                        cornerRadius: 11
+                    )
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("云同步")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        if cloud.isSignedIn, let email = cloud.email {
+                            Text(email)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
                     Spacer()
-                    Text(accountStatus)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    StatusPill(
+                        text: accountStatus,
+                        tint: cloud.isSignedIn ? .flyMeMint : .secondary
+                    )
                     Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
                 .accessibilityElement(children: .combine)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlyMeCardButtonStyle())
     }
 
-    private var accountStatus: LocalizedStringKey {
+    private var accountStatus: String {
         if !cloud.isConfigured { return "未配置" }
-        return cloud.isSignedIn ? "已登录" : "未登录"
+        return cloud.isSignedIn ? "已同步" : "未登录"
     }
 }
 
@@ -41,28 +57,45 @@ private struct CloudAccountSettings: View {
     @State private var importedCount: Int?
 
     var body: some View {
-        Form {
-            if !cloud.isConfigured {
-                ContentUnavailableView(
-                    "云同步暂不可用",
-                    systemImage: "icloud.slash",
-                    description: Text("当前安装包尚未配置 Firebase。")
-                )
-            } else if cloud.isSignedIn {
-                accountSection
-                syncSection
-                recordsSection
-            } else {
-                Section {
-                    Button {
-                        sheet = .signIn
-                    } label: {
-                        Label("登录账号", systemImage: "person.crop.circle")
+        ZStack {
+            AuroraBackground(accent: cloud.isSignedIn ? .mint : .flyMeAccent)
+
+            ScrollView {
+                VStack(spacing: 14) {
+                    if !cloud.isConfigured {
+                        GlassCard(padding: 26, cornerRadius: 24) {
+                            VStack(spacing: 12) {
+                                ModuleIconBadge(symbol: "icloud.slash", tint: .secondary, size: 48, cornerRadius: 16)
+                                Text("未配置 Firebase")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    } else if cloud.isSignedIn {
+                        accountModule
+                        syncModule
+                        recordsModule
+                    } else {
+                        GlassCard(tint: .flyMeAccent, padding: 24, cornerRadius: 26) {
+                            VStack(spacing: 16) {
+                                ModuleIconBadge(symbol: "icloud.fill", tint: .flyMeAccent, size: 52, cornerRadius: 16)
+                                Text("多设备同步")
+                                    .font(.headline)
+                                PageAction(title: "登录账号", symbol: "person.crop.circle", prominent: true) {
+                                    sheet = .signIn
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
                     }
                 }
+                .padding(16)
+                .padding(.bottom, 60)
             }
+            .scrollIndicators(.hidden)
         }
-        .navigationTitle("账号与云同步")
+        .navigationTitle("云同步")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
@@ -92,14 +125,10 @@ private struct CloudAccountSettings: View {
             }
         }
         .alert("退出登录？", isPresented: $confirmingSignOut) {
-            Button("退出登录", role: .destructive) { cloud.signOut() }
+            Button("退出", role: .destructive) { cloud.signOut() }
             Button("取消", role: .cancel) {}
         } message: {
-            if pendingCount > 0 {
-                Text("待同步记录留在本机。重新登录同一账号后继续同步。")
-            } else {
-                Text("退出后将显示本机记录。")
-            }
+            Text(pendingCount > 0 ? "待同步记录留在本机" : "退出后显示本机记录")
         }
         .onChange(of: store.activeCloudKey) {
             if case .some(.importRecords) = sheet { sheet = nil }
@@ -108,103 +137,119 @@ private struct CloudAccountSettings: View {
         }
     }
 
-    private var accountSection: some View {
-        Section {
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Google 账号")
-                        .font(.headline)
-                    if let email = cloud.email {
-                        Text(email)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
+    private var accountModule: some View {
+        GlassCard(tint: .mint, padding: 16, cornerRadius: 24) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    ModuleIconBadge(symbol: "person.crop.circle.fill", tint: .mint, size: 40, cornerRadius: 13)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Google")
+                            .font(.subheadline.weight(.semibold))
+                        if let email = cloud.email {
+                            Text(email)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
                     }
-                }
-            } icon: {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.title2)
-                    .symbolRenderingMode(.hierarchical)
-            }
-        } footer: {
-            if let message = cloud.accountMessage { Text(message) }
-        }
-    }
-
-    private var syncSection: some View {
-        Section {
-            LabeledContent("状态") {
-                if cloud.isRefreshing {
-                    ProgressView("正在连接")
-                        .controlSize(.small)
-                } else {
-                    Text(syncStatus)
-                }
-            }
-
-            if pendingCount > 0 {
-                LabeledContent("待同步变更") { Text("\(pendingCount) 条") }
-            }
-
-            if let date = store.lastCloudSyncDate {
-                LabeledContent("上次完成同步") {
-                    Text(date, format: .dateTime.year().month().day().hour().minute())
-                }
-            }
-
-            Button {
-                cloud.syncNow()
-            } label: {
-                Label(cloud.syncError == nil ? "立即同步" : "重试同步", systemImage: "arrow.clockwise")
-            }
-            .disabled(cloud.isRefreshing)
-        } header: {
-            Text("云同步")
-        } footer: {
-            if cloud.syncError != nil || cloud.oversizedCount > 0 {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let error = cloud.syncError { Text(error) }
-                    if cloud.oversizedCount > 0 {
-                        Text("\(cloud.oversizedCount) 条记录超过上传大小限制，已留在本机。")
-                    }
-                }
-            }
-        }
-    }
-
-    private var recordsSection: some View {
-        Section {
-            Button {
-                guard let accountKey = store.activeCloudKey else { return }
-                sheet = .importRecords(LocalRecordImport(
-                    accountKey: accountKey,
-                    email: cloud.email,
-                    entries: store.localEntries
-                ))
-            } label: {
-                HStack {
-                    Label("导入未登录时的记录", systemImage: "tray.and.arrow.up")
                     Spacer()
-                    Text("\(store.localEntries.count) 条")
+                }
+                if let message = cloud.accountMessage {
+                    Text(message)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
-            .disabled(store.localEntries.isEmpty)
-        } header: {
-            Text("记录管理")
-        } footer: {
-            if let importedCount {
-                Text(importedCount == 0 ? "没有新增记录。" : "已导入 \(importedCount) 条记录。")
+        }
+    }
+
+    private var syncModule: some View {
+        GlassCard(padding: 16, cornerRadius: 24) {
+            VStack(alignment: .leading, spacing: 12) {
+                ModuleHeader("状态", symbol: "icloud.fill", tint: .cyan) {
+                    if cloud.isRefreshing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        StatusPill(text: syncStatus, tint: cloud.syncError == nil ? .mint : .orange)
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    if pendingCount > 0 {
+                        BentoTile(value: "\(pendingCount)", label: "待同步", symbol: "arrow.triangle.2.circlepath", tint: .orange, compact: true)
+                    }
+                    if let date = store.lastCloudSyncDate {
+                        BentoTile(
+                            value: date.formatted(.dateTime.month().day().hour().minute()),
+                            label: "上次同步",
+                            symbol: "clock.fill",
+                            tint: .cyan,
+                            compact: true
+                        )
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+
+                PageAction(
+                    title: cloud.syncError == nil ? "立即同步" : "重试",
+                    symbol: "arrow.clockwise",
+                    prominent: true,
+                    accent: .flyMeMint
+                ) {
+                    cloud.syncNow()
+                }
+                .disabled(cloud.isRefreshing)
+
+                if let error = cloud.syncError {
+                    Text(error).font(.caption).foregroundStyle(.orange)
+                }
+                if cloud.oversizedCount > 0 {
+                    Text("\(cloud.oversizedCount) 条超限未上传")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var recordsModule: some View {
+        GlassCard(padding: 14, cornerRadius: 22) {
+            VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    guard let accountKey = store.activeCloudKey else { return }
+                    sheet = .importRecords(LocalRecordImport(
+                        accountKey: accountKey,
+                        email: cloud.email,
+                        entries: store.localEntries
+                    ))
+                } label: {
+                    HStack(spacing: 12) {
+                        ModuleIconBadge(symbol: "tray.and.arrow.up.fill", tint: .flyMeAccent, size: 34, cornerRadius: 11)
+                        Text("导入本机记录")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        StatusPill(text: "\(store.localEntries.count)", tint: .flyMeAccent)
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(store.localEntries.isEmpty)
+
+                if let importedCount {
+                    Text(importedCount == 0 ? "无新增" : "已导入 \(importedCount) 条")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }
 
     private var pendingCount: Int { store.pendingCloudChanges.count }
 
-    private var syncStatus: LocalizedStringKey {
-        if cloud.syncError != nil { return "同步暂不可用" }
-        if !cloud.isServerCurrent { return "等待连接云端" }
-        return pendingCount == 0 ? "已与云端同步" : "等待同步"
+    private var syncStatus: String {
+        if cloud.syncError != nil { return "异常" }
+        if !cloud.isServerCurrent { return "连接中" }
+        return pendingCount == 0 ? "已同步" : "待同步"
     }
 
     private enum AccountSheet: Identifiable {
@@ -223,29 +268,36 @@ private struct CloudAccountSettings: View {
 struct CloudSignInSheet: View {
     @Environment(CloudAccount.self) private var cloud
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                ContentUnavailableView {
-                    Label("在多台设备同步记录", systemImage: "icloud")
-                } description: {
-                    Text("打卡分类、时间和备注会保存到 Firebase。")
-                } actions: {
-                    GoogleSignInButton(scheme: .dark, style: .wide) {
+            ZStack {
+                AuroraBackground(accent: .flyMeAccent)
+
+                VStack(spacing: 20) {
+                    Spacer()
+                    ModuleIconBadge(symbol: "icloud.fill", tint: .flyMeAccent, size: 64, cornerRadius: 20)
+                    Text("云端同步")
+                        .font(.title2.weight(.bold))
+
+                    GoogleSignInButton(scheme: colorScheme == .dark ? .dark : .light, style: .wide) {
                         Task { await cloud.signIn() }
                     }
+                    .frame(maxWidth: 260)
                     .disabled(cloud.isSigningIn)
 
-                    if cloud.isSigningIn { ProgressView("正在登录…") }
+                    if cloud.isSigningIn { ProgressView() }
                     if let message = cloud.accountMessage {
                         Text(message)
-                            .font(.footnote)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    Spacer()
                 }
+                .padding(24)
             }
-            .navigationTitle("登录账号")
+            .navigationTitle("登录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -278,19 +330,17 @@ private struct LocalRecordImportSheet: View {
             Form {
                 Section {
                     LabeledContent("本机记录") { Text("\(snapshot.entries.count) 条") }
-                    LabeledContent("同步到") { Text(snapshot.email ?? "当前 Google 账号") }
-                } footer: {
-                    Text("分类、时间和备注会复制到此账号。本机记录仍会保留。")
+                    LabeledContent("目标账号") { Text(snapshot.email ?? "Google") }
                 }
             }
-            .navigationTitle("导入本机记录")
+            .navigationTitle("导入记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消", role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("导入并同步") {
+                    Button("导入") {
                         guard store.activeCloudKey == snapshot.accountKey else { return }
                         onImported(store.restoreBackup(snapshot.entries))
                         dismiss()

@@ -92,7 +92,7 @@ struct CompanionPetOverlay: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(CompanionPetSize.key) private var petHeight = CompanionPetSize.standard
     @AppStorage("companion.petPosition.x") private var anchorX = 0.91
-    @AppStorage("companion.petPosition.y") private var anchorY = 0.91
+    @AppStorage("companion.petPosition.y") private var anchorY = 0.98
     @State private var displacement: CGSize?
     @State private var traveled: CGFloat = 0
     @State private var facingLeft = false
@@ -113,11 +113,11 @@ struct CompanionPetOverlay: View {
     var body: some View {
         GeometryReader { geometry in
             if isVisible {
-                let bottomMargin: CGFloat = isComposing ? 12 : 68
-                let height = min(petHeight, max(0, geometry.size.height - bottomMargin - 70), geometry.size.width * 0.80)
+                let bottomMargin: CGFloat = isComposing ? 6 : 2
+                let height = min(petHeight, max(0, geometry.size.height - bottomMargin - 16), geometry.size.width * 0.80)
                 let footprint = CGSize(width: height * 0.75, height: height)
                 let maxX = max(0, geometry.size.width - footprint.width - 12)
-                let maxY = max(0, geometry.size.height - footprint.height - bottomMargin)
+                let maxY = max(0, geometry.size.height - footprint.height - 8 - bottomMargin)
                 let start = CGPoint(x: 6 + maxX * anchorX, y: 8 + maxY * anchorY)
                 let shift = displacement ?? .zero
                 let topLeft = CGPoint(x: 6 + min(maxX, max(0, start.x + shift.width - 6)),

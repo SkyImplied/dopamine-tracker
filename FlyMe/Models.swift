@@ -150,6 +150,13 @@ struct ScoreTrendPoint: Identifiable {
     var id: Date { date }
 }
 
+struct TrendRangeSummary: Equatable {
+    let averageScore: Int
+    let totalEntries: Int
+    let redirectRate: Int
+    let hasUrgeOrRedirect: Bool
+}
+
 struct ScoreAlert: Identifiable {
     let id = UUID()
     let currentScore: Int
@@ -401,6 +408,26 @@ final class CheckInStore {
 
     var score: Int { scoreBreakdown.score }
 
+    var yesterdayScore: Int {
+        history.yesterdayScore(at: scoreReferenceDate)
+    }
+
+    var scoreDelta: Int {
+        score - yesterdayScore
+    }
+
+    var recentSevenDayScores: [Int] {
+        let now = scoreReferenceDate
+        let today = calendar.startOfDay(for: now)
+        return (0..<7).reversed().map { offset in
+            if offset == 0 { return score }
+            guard let start = calendar.date(byAdding: .day, value: -offset, to: today),
+                  let next = calendar.date(byAdding: .day, value: 1, to: start) else { return ScoreBreakdown.baseScore }
+            let dayEnd = Date(timeIntervalSinceReferenceDate: next.timeIntervalSinceReferenceDate.nextDown)
+            return history.score(at: min(dayEnd, now))
+        }
+    }
+
     func scoreForFriends() -> FriendScoreValue {
         let lastCheckIn = entries.first { $0.date <= scoreReferenceDate }.map {
             Date(timeIntervalSince1970: $0.date.timeIntervalSince1970.rounded(.down))
@@ -490,6 +517,23 @@ final class CheckInStore {
         return countsByKind(in: entries.prefix(entryBoundary { $0 < start }))
     }
 
+    func trendRangeSummary(range: TrendRange, scorePoints: [ScoreTrendPoint]? = nil) -> TrendRangeSummary {
+        let totals = trendTotals(range: range)
+        let totalEntries = totals.values.reduce(0, +)
+        let urges = totals[.urge, default: 0]
+        let redirects = totals[.redirected, default: 0]
+        let hasUrgeOrRedirect = urges + redirects > 0
+        let rate = hasUrgeOrRedirect ? Int((Double(redirects) / Double(urges + redirects) * 100).rounded()) : 0
+        let points = scorePoints ?? scoreTrendPoints(range: range)
+        let avg = points.isEmpty ? score : Int((points.reduce(0) { $0 + $1.score } / Double(points.count)).rounded())
+        return TrendRangeSummary(
+            averageScore: avg,
+            totalEntries: totalEntries,
+            redirectRate: rate,
+            hasUrgeOrRedirect: hasUrgeOrRedirect
+        )
+    }
+
     var kindCounts: [(kind: CheckInKind, count: Int)] {
         let counts = countsByKind(in: entries[...])
         return CheckInKind.allCases.map { kind in
@@ -533,7 +577,7 @@ final class CheckInStore {
             "成功转移率：\(redirectRate)%",
             "近 14 天共记录 \(recent.count) 次，覆盖 \(recentDays) 天",
             "近 7 天记录次数相较此前 7 天：\(direction)",
-            "指数按天汇总近期记录。规律且频率适中的起飞提供正向支持，过密会影响得分。成功转移有助于恢复，较早记录的影响逐渐淡出。",
+            "指数基于 68 基础分，结合连续稳定加成（最高 +14）、近 14 天指数衰减的转移加分与未化解欲望扣分（完成转移即抵消并加分）、以及节律和诱因评估。",
             "说明：分数仅用于观察趋势，不代表医学、心理诊断或人的价值。"
         ]
 

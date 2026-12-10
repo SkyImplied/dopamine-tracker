@@ -4,6 +4,7 @@ import SwiftUI
 struct FlyMeApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("discreetMode") private var discreetMode = true
+    @AppStorage("appAppearance") private var appAppearance = AppAppearance.system.rawValue
     @State private var store: CheckInStore
     @State private var locationStore: CheckInLocationStore
     @State private var cloudAccount: CloudAccount
@@ -42,7 +43,7 @@ struct FlyMeApp: App {
                 .environment(companion)
                 .environment(aiConversations)
                 .environment(\.locale, Locale(identifier: "zh_Hans_CN"))
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(AppAppearance(rawValue: appAppearance)?.colorScheme)
                 .onOpenURL { cloudAccount.handleURL($0) }
                 .onChange(of: store.pendingCloudChanges) {
                     cloudAccount.sendPendingChanges()

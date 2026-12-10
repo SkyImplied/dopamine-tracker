@@ -1,6 +1,6 @@
 import SwiftUI
 
-private let companionPink = Color(red: 1, green: 0.64, blue: 0.80)
+private let companionPink = Color.flyMePink
 
 struct CompanionCard: View {
     @Environment(CompanionStore.self) private var companion
@@ -13,68 +13,80 @@ struct CompanionCard: View {
         let affection = companion.affection(at: checkIns.score)
         let rhythm = checkIns.companionRhythm(since: companion.wallet.firstDay)
         let offer = companion.wallet.settlementOffer(streak: rhythm.completedDays, now: .now)
-        VStack(alignment: .leading, spacing: 12) {
-            Button(action: onShop) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label("好感度", systemImage: "heart.fill")
-                            .font(.headline)
-                            .foregroundStyle(companionPink)
-                        Spacer()
-                        Text("\(affection)/100")
-                            .font(.headline.monospacedDigit())
-                            .contentTransition(.numericText())
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    ProgressView(value: Double(affection), total: 100)
-                        .tint(companionPink)
-                        .accessibilityHidden(true)
-                    if offer > 0 {
-                        Label("昨日奖励 +\(offer) 点可领取", systemImage: "gift")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.orange)
-                    }
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("好感度 \(affection) 分，打开投喂商店" + (offer > 0 ? "，有奖励可领" : ""))
 
-            HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(companion.name).font(.subheadline.weight(.semibold))
-                    Label("\(companion.wallet.balance.formatted()) 专注点数", systemImage: "sparkles")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        GlassCard(tint: companionPink, padding: 15, cornerRadius: FlyMeRadius.xl) {
+            VStack(alignment: .leading, spacing: 12) {
+                Button(action: onShop) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            ModuleIconBadge(symbol: "heart.fill", tint: companionPink, size: 32, cornerRadius: 10)
+                            Text(companion.name)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            StatusPill(
+                                text: companion.wallet.balance.formatted(),
+                                symbol: "sparkles",
+                                tint: .orange
+                            )
+                            Spacer(minLength: 4)
+                            if offer > 0 {
+                                StatusPill(text: "+\(offer)", symbol: "gift.fill", tint: .orange)
+                            }
+                            Text("\(affection)%")
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                                .fontDesign(.rounded)
+                                .foregroundStyle(companionPink)
+                                .contentTransition(.numericText())
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(Color.flyMeSubtleFill)
+                                Capsule()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [companionPink.opacity(0.75), companionPink],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: max(8, geo.size.width * CGFloat(affection) / 100.0))
+                            }
+                        }
+                        .frame(height: 6)
+                        .accessibilityHidden(true)
+                    }
+                    .contentShape(.rect)
                 }
-                Spacer(minLength: 4)
-                Menu {
-                    Button("聊天", systemImage: "bubble.left", action: onChat)
-                    Button("打招呼", systemImage: "hand.wave", action: companion.greet)
-                    Button("自律打卡", systemImage: "checkmark.circle", action: onCheckIn)
-                } label: {
-                    Label("互动", systemImage: "bubble.left")
-                        .font(.subheadline.weight(.semibold))
+                .buttonStyle(FlyMeCardButtonStyle())
+                .accessibilityLabel("\(companion.name)，好感度 \(affection) 分，点数 \(companion.wallet.balance)，打开投喂商店" + (offer > 0 ? "，有奖励可领" : ""))
+
+                HStack(alignment: .center, spacing: 8) {
+                    quickAction("聊天", symbol: "bubble.left.fill", action: onChat)
+                    quickAction("招呼", symbol: "hand.wave.fill", action: companion.greet)
+                    quickAction("打卡", symbol: "checkmark.circle.fill", action: onCheckIn)
                 }
-                .buttonStyle(.glass)
-                .tint(companionPink)
             }
         }
-        .padding(16)
-        .background {
-            RoundedRectangle(cornerRadius: 24)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(red: 0.24, green: 0.13, blue: 0.28), Color(red: 0.11, green: 0.09, blue: 0.19)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    )
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24).strokeBorder(companionPink.opacity(0.20))
-                }
+    }
+
+    private func quickAction(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .frame(maxWidth: .infinity)
         }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
+        .controlSize(.regular)
+        .tint(companionPink)
     }
 }
 
@@ -88,45 +100,60 @@ struct CompanionCharactersView: View {
     @State private var incorrectPassword = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                characterCard(.maid, subtitle: "粉发女仆") {
-                    Image("CompanionMaid")
-                        .resizable()
-                        .scaledToFit()
-                }
+        ZStack {
+            AuroraBackground(accent: companionPink)
 
-                characterCard(.momo, subtitle: "SKY专属") {
-                    CompanionMomoSprite()
-                        .saturation(companion.isUnlocked(.momo) ? 1 : 0)
-                }
-
-                GlassCard {
-                    VStack(alignment: .leading, spacing: 7) {
-                        LabeledContent("自律指数折算", value: "\(companion.disciplinePoints(checkIns.score))/40")
-                        LabeledContent("互动累积", value: "\(companion.interactionPoints)/60")
+            ScrollView {
+                VStack(spacing: 14) {
+                    HStack(spacing: 10) {
+                        BentoTile(
+                            value: "\(companion.disciplinePoints(checkIns.score))/40",
+                            label: "自律折算",
+                            symbol: "gauge.with.needle",
+                            tint: .cyan,
+                            compact: true
+                        )
+                        BentoTile(
+                            value: "\(companion.interactionPoints)/60",
+                            label: "互动累积",
+                            symbol: "heart.fill",
+                            tint: companionPink,
+                            compact: true
+                        )
                     }
-                    .font(.subheadline)
-                }
+                    .fixedSize(horizontal: false, vertical: true)
 
-                lockedCard("深发女仆", artwork: "LockedDarkMaid")
-                lockedCard("眼镜秘书", artwork: "LockedSecretary")
+                    characterCard(.maid, subtitle: "粉发女仆") {
+                        Image("CompanionMaid")
+                            .resizable()
+                            .scaledToFit()
+                    }
+
+                    characterCard(.momo, subtitle: "SKY 专属") {
+                        CompanionMomoSprite()
+                            .saturation(companion.isUnlocked(.momo) ? 1 : 0)
+                    }
+
+                    HStack(spacing: 12) {
+                        lockedCard("深发女仆", artwork: "LockedDarkMaid")
+                        lockedCard("眼镜秘书", artwork: "LockedSecretary")
+                    }
+                }
+                .padding(16)
+                .padding(.bottom, 70)
             }
-            .padding(16)
-            .padding(.bottom, 70)
+            .scrollIndicators(.hidden)
         }
         .navigationTitle("角色")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .alert("给角色改名", isPresented: $renaming) {
+        .alert("改名", isPresented: $renaming) {
             TextField("角色名字", text: $editedName)
                 .textContentType(.nickname)
             Button("保存") { companion.rename(editedName) }
             Button("取消", role: .cancel) {}
-        } message: {
-            Text("最多 16 个字符")
         }
-        .alert("解锁\(CompanionCharacter.momo.defaultName)", isPresented: $unlockingMomo) {
+        .alert("解锁 \(CompanionCharacter.momo.defaultName)", isPresented: $unlockingMomo) {
             SecureField("专属密码", text: $password)
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
@@ -144,41 +171,61 @@ struct CompanionCharactersView: View {
     ) -> some View {
         let unlocked = companion.isUnlocked(character)
         let selected = companion.activeCharacter == character
-        return GlassCard {
-            HStack(spacing: 15) {
+        return GlassCard(tint: selected ? companionPink : nil, padding: 14, cornerRadius: 24) {
+            HStack(spacing: 14) {
                 artwork()
-                    .frame(width: 99, height: 138)
-                    .background(companionPink.opacity(0.12), in: .rect(cornerRadius: 18))
+                    .frame(width: 90, height: 124)
+                    .background(companionPink.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .accessibilityHidden(true)
+
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(companion.name(for: character))
-                        .font(.title2.weight(.semibold))
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Text(companion.name(for: character))
+                            .font(.title3.weight(.bold))
+                        if selected {
+                            StatusPill(text: "使用中", tint: companionPink)
+                        }
+                    }
+
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    Spacer(minLength: 4)
+
                     if selected {
-                        Label("当前桌宠 · 好感度 \(companion.affection(at: checkIns.score))/100", systemImage: "heart.fill")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(companionPink)
-                        Button("改名字", systemImage: "pencil") {
+                        Button {
                             editedName = companion.name
                             renaming = true
+                        } label: {
+                            Label("改名", systemImage: "pencil")
+                                .font(.caption.weight(.semibold))
                         }
                         .buttonStyle(.glass)
                         .tint(companionPink)
                     } else if unlocked {
-                        Button("设为桌宠", systemImage: "checkmark.circle") { companion.select(character) }
-                            .buttonStyle(.glass)
-                            .tint(companionPink)
+                        Button {
+                            companion.select(character)
+                        } label: {
+                            Label("启用", systemImage: "checkmark.circle")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.glass)
+                        .tint(companionPink)
                     } else {
-                        Button("输入专属密码", systemImage: "lock") {
+                        Button {
                             password = ""
                             incorrectPassword = false
                             unlockingMomo = true
+                        } label: {
+                            Label("解锁", systemImage: "lock")
+                                .font(.caption.weight(.semibold))
                         }
                         .buttonStyle(.glass)
                         .tint(companionPink)
                         if incorrectPassword {
-                            Text("密码不正确")
-                                .font(.footnote)
+                            Text("密码错误")
+                                .font(.caption2)
                                 .foregroundStyle(.orange)
                         }
                     }
@@ -189,25 +236,26 @@ struct CompanionCharactersView: View {
     }
 
     private func lockedCard(_ title: String, artwork: String) -> some View {
-        GlassCard {
-            HStack(spacing: 13) {
+        GlassCard(padding: 12, cornerRadius: 22) {
+            VStack(spacing: 10) {
                 Image(artwork)
                     .resizable()
                     .scaledToFit()
                     .saturation(0)
-                    .opacity(0.75)
-                    .frame(width: 94, height: 104)
-                    .background(.white.opacity(0.06), in: .rect(cornerRadius: 13))
+                    .opacity(0.65)
+                    .frame(height: 96)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline)
-                    Text("未开放").font(.caption)
+                HStack(spacing: 4) {
+                    Image(systemName: "lock.fill")
+                        .font(.caption2)
+                    Text(title)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
                 }
-                Spacer()
-                Image(systemName: "lock.fill")
-                    .accessibilityHidden(true)
+                .foregroundStyle(.secondary)
             }
-            .foregroundStyle(.secondary)
             .accessibilityElement(children: .combine)
         }
     }
@@ -222,13 +270,13 @@ struct CompanionVoiceSettingsCard: View {
     @State private var keyStatus: String?
 
     var body: some View {
-        GlassCard {
+        GlassCard(tint: companionPink, padding: 16, cornerRadius: 24) {
             VStack(alignment: .leading, spacing: 12) {
-                Label("角色语音", systemImage: "waveform")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(companionPink)
-                Toggle("自动朗读聊天回复", isOn: $settings.enabled)
-                    .tint(companionPink)
+                ModuleHeader("语音", symbol: "waveform", tint: companionPink) {
+                    Toggle("自动朗读", isOn: $settings.enabled)
+                        .labelsHidden()
+                        .tint(companionPink)
+                }
                 if settings.enabled {
                     configuration
                 }
@@ -270,35 +318,33 @@ struct CompanionVoiceSettingsCard: View {
                     }
                 }
             case .custom:
-                field("HTTPS 接口地址", text: $settings.customURL)
+                field("HTTPS 地址", text: $settings.customURL)
                     .keyboardType(.URL)
-                field("语音模型名称", text: $settings.customModel)
+                field("语音模型", text: $settings.customModel)
                 field("音色 ID", text: $settings.customVoice)
-                Text("/audio/speech 须直接返回音频。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
             }
 
             SecureField(
-                settings.hasSeparateKey ? "语音密钥已保存" :
-                    settings.provider == .custom ? "语音 API 密钥" : "语音密钥（可沿用聊天密钥）",
+                settings.hasSeparateKey ? "密钥已保存" :
+                    settings.provider == .custom ? "API 密钥" : "语音密钥（可选）",
                 text: $key
             )
-                .textContentType(.password)
-                .padding(13)
-                .background(.white.opacity(0.06), in: .rect(cornerRadius: 14))
-            HStack {
-                Button("保存语音密钥", systemImage: "key", action: saveKey)
+            .textContentType(.password)
+            .padding(12)
+            .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            HStack(spacing: 10) {
+                Button("保存密钥", systemImage: "key", action: saveKey)
                     .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Spacer(minLength: 4)
                 if settings.hasSeparateKey {
                     Button("清除", role: .destructive, action: clearKey)
                 }
             }
-            .font(.footnote.weight(.semibold))
+            .font(.caption.weight(.semibold))
 
             if let keyStatus {
-                Text(keyStatus).font(.footnote).foregroundStyle(.secondary)
+                Text(keyStatus).font(.caption).foregroundStyle(.secondary)
             }
 
             Button {
@@ -309,25 +355,23 @@ struct CompanionVoiceSettingsCard: View {
                 }
             } label: {
                 Label(previewTitle, systemImage: preview.isBusy ? "stop.fill" : "speaker.wave.2.fill")
+                    .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glass)
             .tint(companionPink)
 
             if case .failed(let message) = preview.phase {
-                Text(message).font(.footnote).foregroundStyle(.orange)
+                Text(message).font(.caption).foregroundStyle(.orange)
             }
-            Text("回复文字会发送给语音服务商。播放遵循手机静音设置。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
         }
     }
 
     private var previewTitle: String {
         switch preview.phase {
-        case .loading: "正在生成 · 点按取消"
-        case .playing: "停止试听"
-        default: "试听音色"
+        case .loading: "生成中…"
+        case .playing: "停止"
+        default: "试听"
         }
     }
 
@@ -335,15 +379,15 @@ struct CompanionVoiceSettingsCard: View {
         TextField(title, text: text)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .padding(13)
-            .background(.white.opacity(0.06), in: .rect(cornerRadius: 14))
+            .padding(12)
+            .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func saveKey() {
         do {
             try settings.saveKey(key)
             key = ""
-            keyStatus = "语音密钥已保存到本机。"
+            keyStatus = "已保存"
             resetPreview()
         } catch {
             keyStatus = error.localizedDescription
@@ -353,7 +397,7 @@ struct CompanionVoiceSettingsCard: View {
     private func clearKey() {
         do {
             try settings.saveKey("")
-            keyStatus = "独立语音密钥已清除。"
+            keyStatus = "已清除"
             resetPreview()
         } catch {
             keyStatus = error.localizedDescription
@@ -378,12 +422,12 @@ struct CompanionInlineComposer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !companion.modelSettings.hasAPIKey {
-                Button("配置虚拟人物大模型", systemImage: "key", action: onSettings)
-                    .font(.footnote.weight(.semibold))
+                Button("配置模型", systemImage: "key", action: onSettings)
+                    .font(.caption.weight(.semibold))
                     .tint(companionPink)
             } else if let sendError {
                 Text(sendError)
-                    .font(.footnote)
+                    .font(.caption)
                     .foregroundStyle(.orange)
                     .accessibilityAddTraits(.updatesFrequently)
             }
@@ -394,7 +438,7 @@ struct CompanionInlineComposer: View {
                     .lineLimit(1...2)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                    .background(.quaternary, in: .rect(cornerRadius: 15))
+                    .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .onChange(of: draft) { _, text in
                         if text.count > 400 { draft = String(text.prefix(400)) }
                     }
@@ -429,8 +473,8 @@ struct CompanionInlineComposer: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(.regularMaterial)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial)
         .task { focused = true }
     }
 
@@ -446,13 +490,12 @@ struct CompanionInlineComposer: View {
             } catch is CancellationError {
                 return
             } catch AIClientError.invalidBaseURL {
-                sendError = "请检查大模型接口地址。"
+                sendError = "检查接口地址"
             } catch AIClientError.missingModel {
-                sendError = "请填写大模型名称。"
+                sendError = "填写模型名称"
             } catch {
-                sendError = "消息发送失败，请检查接口配置或网络后重试。"
+                sendError = "发送失败"
             }
         }
     }
 }
-

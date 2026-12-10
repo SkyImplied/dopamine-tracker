@@ -10,45 +10,67 @@ struct FriendsView: View {
     @State private var removal: FriendRow?
     @State private var actionMessage: String?
     @State private var changingConnection: String?
+    @State private var isScrolled = false
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let identity = cloud.friendIdentity {
-                    if friends.identity == identity {
-                        friendList(identity)
-                    } else {
-                        ProgressView("正在加载好友…")
+            ZStack {
+                AuroraBackground(accent: .flyMeAccent)
+
+                ScrollView {
+                    VStack(spacing: 14) {
+                        PageHeader(title: "好友") {
+                            if friends.profile != nil, let identity = cloud.friendIdentity, friends.identity == identity {
+                                HeaderCapsuleButton(title: "添加", symbol: "person.badge.plus", tint: .flyMeAccent) {
+                                    sheet = .invite
+                                }
+                            }
+                        }
+
+                        if let identity = cloud.friendIdentity {
+                            if friends.identity == identity {
+                                friendModules(identity)
+                            } else {
+                                GlassCard(padding: 28, cornerRadius: 24) {
+                                    ProgressView()
+                                        .frame(maxWidth: .infinity)
+                                }
+                            }
+                        } else if cloud.isSignedIn {
+                            emptyStateCard(symbol: "person.2.slash", tint: .orange, title: "需验证邮箱")
+                        } else if cloud.isConfigured {
+                            GlassCard(tint: .flyMeAccent, padding: 26, cornerRadius: FlyMeRadius.xl, elevation: .elevated) {
+                                VStack(spacing: 16) {
+                                    ModuleIconBadge(symbol: "person.2.fill", tint: .flyMeAccent, size: 54, cornerRadius: 18)
+                                    Text("好友与榜单")
+                                        .font(.headline)
+                                    PageAction(title: "登录账号", symbol: "person.crop.circle", prominent: true) {
+                                        sheet = .signIn
+                                    }
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        } else {
+                            emptyStateCard(symbol: "icloud.slash", tint: .secondary, title: "未配置云端")
+                        }
                     }
-                } else if cloud.isSignedIn {
-                    ContentUnavailableView(
-                        "好友暂不可用", systemImage: "person.2.slash",
-                        description: Text("好友功能需要已验证邮箱的 Google 账号。")
-                    )
-                } else if cloud.isConfigured {
-                    ContentUnavailableView {
-                        Label("好友", systemImage: "person.2")
-                    } description: {
-                        EmptyView()
-                    } actions: {
-                        Button("登录账号") { sheet = .signIn }
-                            .buttonStyle(.borderedProminent)
-                    }
-                } else {
-                    ContentUnavailableView(
-                        "好友暂不可用", systemImage: "icloud.slash",
-                        description: Text("当前安装包尚未配置 Firebase。")
-                    )
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 114)
+                }
+                .scrollIndicators(.hidden)
+                .refreshable {
+                    if friends.identity != nil { await friends.refresh() }
+                }
+                .onScrollGeometryChange(for: Bool.self) {
+                    $0.contentOffset.y + $0.contentInsets.top > 10
+                } action: { _, newValue in
+                    isScrolled = newValue
+                }
+                .overlay(alignment: .top) {
+                    TopStatusBarBlur(isVisible: isScrolled)
                 }
             }
-            .navigationTitle("好友")
-            .toolbar {
-                if friends.profile != nil, let identity = cloud.friendIdentity, friends.identity == identity {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("添加好友", systemImage: "person.badge.plus") { sheet = .invite }
-                    }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case .signIn:
@@ -61,17 +83,17 @@ struct FriendsView: View {
                         .presentationDetents([.medium, .large])
                 }
             }
-            .alert("好友操作", isPresented: showingActionMessage) {
+            .alert("提示", isPresented: showingActionMessage) {
                 Button("好", role: .cancel) {}
             } message: {
                 if let actionMessage { Text(actionMessage) }
             }
-            .confirmationDialog("好友操作", isPresented: showingRemoval, titleVisibility: .visible, presenting: removal) { row in
+            .confirmationDialog("好友", isPresented: showingRemoval, titleVisibility: .visible, presenting: removal) { row in
                 Button(removalTitle(row), role: .destructive) { change(row, accept: false) }
                 Button("取消", role: .cancel) {}
             } message: { row in
                 if row.connection.status == .accepted {
-                    Text("移除 \(row.name) 后，彼此的榜单数据将隐藏。")
+                    Text("移除 \(row.name)")
                 }
             }
             .task(id: friends.identity?.uid) {
@@ -87,103 +109,195 @@ struct FriendsView: View {
         }
     }
 
-    private func friendList(_ identity: FriendIdentity) -> some View {
+    private func emptyStateCard(symbol: String, tint: Color, title: String, detail: String? = nil) -> some View {
+        GlassCard(padding: 26, cornerRadius: FlyMeRadius.xl) {
+            VStack(spacing: 12) {
+                ModuleIconBadge(symbol: symbol, tint: tint, size: 48, cornerRadius: 16)
+                VStack(spacing: 4) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                    if let detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private func friendModules(_ identity: FriendIdentity) -> some View {
         let profile = friends.profile ?? identity.defaultProfile
         let accepted = friends.rows.filter { $0.connection.status == .accepted }
         let pending = friends.rows.filter { $0.connection.status == .pending }
 
-        return List {
-            Section {
-                Button {
-                    sheet = .profile(identity, friends.profile)
-                } label: {
-                    HStack(spacing: 12) {
-                        FriendAvatar(profile: profile, size: 46)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(profile.name)
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                            Text(friends.profile == nil ? "设置好友资料" : "编辑好友资料")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+        // Profile Module
+        Button {
+            sheet = .profile(identity, friends.profile)
+        } label: {
+            GlassCard(tint: .flyMeAccent, padding: 14, cornerRadius: 24) {
+                HStack(spacing: 12) {
+                    FriendAvatar(profile: profile, size: 48)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(profile.name)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                        HStack(spacing: 6) {
+                            StatusPill(
+                                text: friends.profile == nil ? "未设置" : (profile.sharesScore ? "上榜中" : "已隐藏"),
+                                tint: profile.sharesScore ? .mint : .secondary
+                            )
                         }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
                     }
-                }
-                .disabled(!friends.profileLoaded || friends.profileError != nil)
-            } footer: {
-                if let error = friends.profileError { Text(error) }
-            }
-
-            Section {
-                ForEach(FriendsBoard.allCases) { board in
-                    NavigationLink {
-                        FriendsLeaderboard(board: board)
-                    } label: {
-                        Label(board.title, systemImage: board.symbol)
-                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
             }
+        }
+        .buttonStyle(FlyMeCardButtonStyle())
+        .disabled(!friends.profileLoaded || friends.profileError != nil)
 
-            if !pending.isEmpty {
-                Section("好友申请") {
+        if let error = friends.profileError {
+            StatusPill(text: error, symbol: "exclamationmark.triangle", tint: .orange)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+
+        // Leaderboard 2-Column Bento Modules
+        HStack(spacing: 12) {
+            ForEach(FriendsBoard.allCases) { board in
+                NavigationLink {
+                    FriendsLeaderboard(board: board)
+                } label: {
+                    GlassCard(tint: board.tint, padding: 15, cornerRadius: FlyMeRadius.lg) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                ModuleIconBadge(symbol: board.symbol, tint: board.tint, size: 36, cornerRadius: 12)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(board.shortTitle)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                }
+                .buttonStyle(FlyMeCardButtonStyle())
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+
+        // Pending Requests Module
+        if !pending.isEmpty {
+            GlassCard(tint: .orange, padding: 16, cornerRadius: 24) {
+                VStack(alignment: .leading, spacing: 12) {
+                    ModuleHeader("申请", symbol: "bell.badge.fill", tint: .orange) {
+                        StatusPill(text: "\(pending.count)", tint: .orange)
+                    }
                     ForEach(pending) { row in
-                        friendRow(row, isIncoming: row.connection.recipient == identity.uid)
-                    }
-                }
-            }
-
-            Section("我的好友") {
-                if friends.isLoading && accepted.isEmpty {
-                    ProgressView("正在加载好友…")
-                } else if let error = friends.listError {
-                    Label(error, systemImage: "exclamationmark.icloud")
-                        .foregroundStyle(.secondary)
-                } else if accepted.isEmpty {
-                    Text(friends.profile == nil ? "保存好友资料后可以发送好友申请。" : "添加好友后，他们会出现在这里。")
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(accepted) { row in
-                        friendRow(row, isIncoming: false)
+                        friendRow(row, isIncoming: row.connection.recipient == identity.uid, isLast: row.id == pending.last?.id)
                     }
                 }
             }
         }
-        .listStyle(.insetGrouped)
-        .refreshable { await friends.refresh() }
-    }
 
-    private func friendRow(_ row: FriendRow, isIncoming: Bool) -> some View {
-        HStack(spacing: 12) {
-            FriendAvatar(profile: row.profile, size: 36)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(row.name)
-                if row.connection.status == .pending {
-                    Text(isIncoming ? "请求添加你为好友" : "等待对方确认")
+        // Accepted Friends Module
+        GlassCard(padding: 16, cornerRadius: 24) {
+            VStack(alignment: .leading, spacing: 12) {
+                ModuleHeader("列表", symbol: "person.2.fill", tint: .flyMeAccent) {
+                    StatusPill(text: "\(accepted.count)", tint: .flyMeAccent)
+                }
+
+                if friends.isLoading && accepted.isEmpty {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                } else if let error = friends.listError {
+                    Label(error, systemImage: "exclamationmark.icloud")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                } else if accepted.isEmpty {
+                    Text(friends.profile == nil ? "先保存资料" : "暂无好友")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                } else {
+                    ForEach(accepted) { row in
+                        friendRow(row, isIncoming: false, isLast: row.id == accepted.last?.id)
+                    }
                 }
             }
-            Spacer()
-            Menu {
+        }
+    }
+
+    private func friendRow(_ row: FriendRow, isIncoming: Bool, isLast: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                FriendAvatar(profile: row.profile, size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name)
+                        .font(.subheadline.weight(.semibold))
+                    if row.connection.status == .pending {
+                        Text(isIncoming ? "申请添加" : "待确认")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
                 if isIncoming {
-                    Button("接受申请", systemImage: "person.badge.checkmark") { change(row, accept: true) }
+                    HStack(spacing: 8) {
+                        Button("接受申请", systemImage: "checkmark") {
+                            change(row, accept: true)
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.small)
+                        .tint(.mint)
+                        .disabled(changingConnection != nil)
+
+                        Button("拒绝申请", systemImage: "xmark") {
+                            removal = row
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.small)
+                        .tint(.red)
+                        .disabled(changingConnection != nil)
+                    }
+                } else {
+                    Menu {
+                        Button(role: .destructive) {
+                            removal = row
+                        } label: {
+                            Label(removalTitle(row), systemImage: "xmark.circle")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.small)
+                    .accessibilityLabel("管理 \(row.name) 的好友关系")
+                    .disabled(changingConnection != nil)
                 }
-                Button(role: .destructive) {
-                    removal = row
-                } label: {
-                    Label(removalTitle(row), systemImage: "xmark.circle")
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .frame(minWidth: 44, minHeight: 44)
             }
-            .accessibilityLabel("管理 \(row.name) 的好友关系")
-            .disabled(changingConnection != nil)
+            .padding(.vertical, 8)
+
+            if !isLast {
+                Divider().overlay(Color.flyMeHairline)
+            }
         }
     }
 
@@ -205,7 +319,7 @@ struct FriendsView: View {
                 if friends.identity?.uid == account { await friends.refresh() }
             } catch {
                 guard friends.identity?.uid == account else { return }
-                actionMessage = friendMessage(error, fallback: "暂时无法更新好友关系，请稍后重试。")
+                actionMessage = friendMessage(error, fallback: "操作失败，请重试")
             }
         }
     }
@@ -237,11 +351,12 @@ private enum FriendsBoard: CaseIterable, Identifiable {
     case takeoffs
 
     var id: Self { self }
-    var title: String { self == .discipline ? "自律指数排行榜" : "起飞指数榜" }
-    var symbol: String { self == .discipline ? "trophy" : "airplane" }
+    var title: String { self == .discipline ? "自律榜" : "起飞榜" }
+    var shortTitle: String { title }
+    var symbol: String { self == .discipline ? "trophy.fill" : "airplane" }
+    var tint: Color { self == .discipline ? .cyan : .purple }
     var unit: String { self == .discipline ? "分" : "次" }
-    var lastRecordLabel: String { self == .discipline ? "上次打卡" : "上次起飞" }
-    var emptyTime: String { self == .discipline ? "暂无打卡" : "暂无起飞记录" }
+    var emptyTime: String { "暂无记录" }
 }
 
 private struct FriendsLeaderboard: View {
@@ -253,113 +368,179 @@ private struct FriendsLeaderboard: View {
     let board: FriendsBoard
 
     var body: some View {
-        List {
-            if let identity = cloud.friendIdentity, friends.identity == identity {
-                switch board {
-                case .discipline:
-                    disciplineSharingStatus
-                case .takeoffs:
-                    takeoffSharingSection
+        ZStack {
+            AuroraBackground(accent: board.tint)
+
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let identity = cloud.friendIdentity, friends.identity == identity {
+                        switch board {
+                        case .discipline:
+                            disciplineSharingStatus
+                        case .takeoffs:
+                            takeoffSharingModule
+                        }
+                        rankingModule(for: identity.uid)
+                    }
                 }
-                rankingSection(for: identity.uid)
+                .padding(16)
+                .padding(.bottom, 80)
             }
+            .scrollIndicators(.hidden)
+            .refreshable { await friends.refresh() }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(board.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .task(id: friends.identity?.uid) { await friends.refresh() }
-        .refreshable { await friends.refresh() }
     }
 
     @ViewBuilder
     private var disciplineSharingStatus: some View {
         if friends.profile?.sharesScore != true {
-            Section {
-                Label("在好友资料中开启上榜", systemImage: "eye")
-                    .foregroundStyle(.secondary)
-            }
+            StatusPill(text: "资料中开启上榜", symbol: "eye.slash", tint: .orange)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else if friends.ownScore == nil {
-            Section {
-                Label("指数待同步", systemImage: "icloud")
-                    .foregroundStyle(.secondary)
-            }
+            StatusPill(text: "同步中", symbol: "icloud", tint: .cyan)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var takeoffSharingSection: some View {
-        Section {
-            Toggle("参与起飞榜", isOn: Binding(
-                get: { friends.sharesTakeoffs },
-                set: changeTakeoffSharing
-            ))
-            .disabled(changingSharing || !friends.takeoffSettingsLoaded
-                      || (friends.profile == nil && !friends.sharesTakeoffs))
-
-            if changingSharing {
-                ProgressView("正在更新分享设置…")
-            } else if let message = sharingError ?? friends.takeoffError {
-                Text(message).foregroundStyle(.secondary)
-            } else if friends.profileLoaded && friends.profile == nil {
-                Text("先保存好友资料。").foregroundStyle(.secondary)
-            } else if friends.sharesTakeoffs && friends.ownTakeoff?.value.monthStart != checkIns.takeoffLeaderboardMonth.start {
-                Label("本月成绩待同步", systemImage: "icloud")
-                    .foregroundStyle(.secondary)
+    private var takeoffSharingModule: some View {
+        let month = checkIns.takeoffLeaderboardMonth.start
+        return GlassCard(tint: .purple, padding: 14, cornerRadius: 22) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    StatusPill(
+                        text: month.formatted(takeoffDateFormat(.dateTime.year().month(.wide))),
+                        symbol: "calendar",
+                        tint: .purple
+                    )
+                    Spacer()
+                    Toggle("参与", isOn: Binding(
+                        get: { friends.sharesTakeoffs },
+                        set: changeTakeoffSharing
+                    ))
+                    .labelsHidden()
+                    .tint(.purple)
+                    .disabled(changingSharing || !friends.takeoffSettingsLoaded
+                              || (friends.profile == nil && !friends.sharesTakeoffs))
+                }
+                if changingSharing {
+                    ProgressView().controlSize(.small)
+                } else if let message = sharingError ?? friends.takeoffError {
+                    Text(message).font(.caption).foregroundStyle(.orange)
+                } else if friends.profileLoaded && friends.profile == nil {
+                    Text("先保存资料").font(.caption).foregroundStyle(.secondary)
+                } else if friends.sharesTakeoffs && friends.ownTakeoff?.value.monthStart != checkIns.takeoffLeaderboardMonth.start {
+                    Label("待同步", systemImage: "icloud")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-        } header: {
-            let month = checkIns.takeoffLeaderboardMonth.start
-            Text(month.formatted(takeoffDateFormat(.dateTime.year().month(.wide))))
-        } footer: {
-            Text("本月次数和上次起飞时间仅向好友显示。")
         }
     }
 
     @ViewBuilder
-    private func rankingSection(for uid: String) -> some View {
+    private func rankingModule(for uid: String) -> some View {
         if let error = friends.listError {
-            Text(error).foregroundStyle(.secondary)
+            GlassCard {
+                Label(error, systemImage: "exclamationmark.icloud")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         } else {
             let rows = ranking(for: uid)
-            Section {
+            GlassCard(padding: 16, cornerRadius: 24) {
                 if rows.isEmpty {
                     if friends.isLoading {
-                        ProgressView("正在加载排行榜…")
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
                     } else {
-                        ContentUnavailableView("暂无上榜好友", systemImage: board.symbol)
+                        VStack(spacing: 10) {
+                            ModuleIconBadge(symbol: board.symbol, tint: board.tint, size: 42, cornerRadius: 14)
+                            Text("暂无上榜")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
                     }
                 } else {
-                    ForEach(rows) { row in
-                        rankingRow(row, uid: uid)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(rows) { row in
+                            rankingRow(row, uid: uid, isLast: row.id == rows.last?.id)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            } footer: {
-                Text(board == .discipline
-                     ? "按最新自律指数排名，同分并列。"
-                     : "按北京时间统计，次数相同并列。")
             }
         }
     }
 
-    private func rankingRow(_ row: RankingRow, uid: String) -> some View {
-        HStack(spacing: 10) {
-            Text(row.rank.formatted())
-                .font(.subheadline.monospacedDigit().weight(.semibold))
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("第 \(row.rank) 名")
-            FriendAvatar(profile: row.profile, size: 36)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(row.name + (row.id == uid ? "（你）" : ""))
-                    .font(.headline)
-                Text(row.lastRecordAt.map { "\(board.lastRecordLabel) \($0.formatted(recordDateFormat))" } ?? board.emptyTime)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Text(board == .discipline ? row.value.formatted() : "\(row.value.formatted()) 次")
-                .font(.title3.monospacedDigit().weight(.semibold))
-                .foregroundStyle(Color.flyMeAccent)
-                .accessibilityLabel(board == .discipline ? "自律指数 \(row.value) 分" : "本月起飞 \(row.value) 次")
+    private func rankingRow(_ row: RankingRow, uid: String, isLast: Bool) -> some View {
+        let isMe = row.id == uid
+        let rankTint: Color = switch row.rank {
+        case 1: .orange
+        case 2: .flyMeSilverRank
+        case 3: .brown
+        default: .secondary
         }
-        .accessibilityElement(children: .combine)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                Text(row.rank.formatted())
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .fontDesign(.rounded)
+                    .foregroundStyle(rankTint)
+                    .frame(width: 28, height: 28)
+                    .background(rankTint.opacity(row.rank <= 3 ? 0.16 : 0.08), in: .circle)
+                    .accessibilityLabel("第 \(row.rank) 名")
+
+                FriendAvatar(profile: row.profile, size: 38)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(row.name)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        if isMe {
+                            Text("我")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(board.tint)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(board.tint.opacity(0.14), in: .capsule)
+                        }
+                    }
+                    Text(row.lastRecordAt.map { $0.formatted(recordDateFormat) } ?? board.emptyTime)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Text(board == .discipline ? row.value.formatted() : "\(row.value.formatted())次")
+                    .font(.title3.weight(.bold).monospacedDigit())
+                    .fontDesign(.rounded)
+                    .foregroundStyle(board.tint)
+                    .layoutPriority(1)
+                    .accessibilityLabel(board == .discipline ? "自律指数 \(row.value) 分" : "本月起飞 \(row.value) 次")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, isMe ? 10 : 0)
+            .padding(.vertical, 10)
+            .background(
+                isMe ? board.tint.opacity(0.08) : .clear,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .accessibilityElement(children: .combine)
+
+            if !isLast {
+                Divider().overlay(Color.flyMeHairline)
+            }
+        }
     }
 
     private func changeTakeoffSharing(_ enabled: Bool) {
@@ -371,14 +552,14 @@ private struct FriendsLeaderboard: View {
             do {
                 try await friends.setTakeoffSharing(enabled)
             } catch {
-                sharingError = friendMessage(error, fallback: "暂时无法更新起飞榜分享设置，请重试。")
+                sharingError = friendMessage(error, fallback: "更新失败")
             }
         }
     }
 
     private var recordDateFormat: Date.FormatStyle {
         if board == .discipline { return Date.FormatStyle(date: .abbreviated, time: .shortened) }
-        return takeoffDateFormat(.dateTime.year().month().day().hour().minute())
+        return takeoffDateFormat(.dateTime.month().day().hour().minute())
     }
 
     private func takeoffDateFormat(_ style: Date.FormatStyle) -> Date.FormatStyle {
@@ -435,7 +616,7 @@ private struct FriendsLeaderboard: View {
         let value: Int
         let lastRecordAt: Date?
         var rank = 0
-        var name: String { profile?.name ?? "FlyMe 用户" }
+        var name: String { profile?.name ?? "FlyMe" }
 
         init(id: String, profile: FriendProfile?, score: FriendScore) {
             self.id = id
@@ -463,20 +644,46 @@ private struct FriendInviteSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("Google 账号邮箱", text: $email)
-                        .keyboardType(.emailAddress)
-                        .textContentType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .disabled(isSending || didSend)
-                        .onSubmit { send() }
-                } footer: {
-                    Text("对方需开启邮箱查找。")
+            ZStack {
+                AuroraBackground(accent: .flyMeAccent)
+
+                ScrollView {
+                    VStack(spacing: 14) {
+                        GlassCard(tint: .flyMeAccent, padding: FlyMeSpace.lg, cornerRadius: FlyMeRadius.xl) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                ModuleHeader("Google 邮箱", symbol: "envelope.fill", tint: .flyMeAccent)
+
+                                TextField("example@gmail.com", text: $email)
+                                    .keyboardType(.emailAddress)
+                                    .textContentType(.emailAddress)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .disabled(isSending || didSend)
+                                    .onSubmit { send() }
+                                    .padding(12)
+                                    .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                                if isSending {
+                                    HStack(spacing: 8) {
+                                        ProgressView().controlSize(.small)
+                                        Text("发送中…")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                if let message {
+                                    StatusPill(
+                                        text: message,
+                                        symbol: didSend ? "checkmark.circle.fill" : "exclamationmark.triangle",
+                                        tint: didSend ? .flyMeMint : .orange
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    .padding(16)
                 }
-                if isSending { ProgressView("正在发送…") }
-                if let message { Text(message).foregroundStyle(.secondary) }
+                .scrollIndicators(.hidden)
             }
             .navigationTitle("添加好友")
             .navigationBarTitleDisplayMode(.inline)
@@ -487,7 +694,7 @@ private struct FriendInviteSheet: View {
                 }
                 if !didSend {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("发送申请") { send() }
+                        Button("发送") { send() }
                             .disabled(isSending || email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
@@ -506,9 +713,9 @@ private struct FriendInviteSheet: View {
             do {
                 try await friends.sendRequest(email: targetEmail)
                 didSend = true
-                message = "好友申请已发送，等待对方确认。"
+                message = "已发送申请"
             } catch {
-                message = friendMessage(error, fallback: "发送失败，请检查网络后重试。")
+                message = friendMessage(error, fallback: "发送失败")
             }
         }
     }
@@ -540,44 +747,83 @@ private struct FriendProfileEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("好友资料") {
-                    HStack(spacing: 16) {
-                        FriendAvatar(profile: preview, size: 64)
-                        PhotosPicker(selection: $photo, matching: .images) {
-                            Label("更换头像", systemImage: "photo")
+            ZStack {
+                AuroraBackground(accent: .flyMeAccent)
+
+                ScrollView {
+                    VStack(spacing: 14) {
+                        GlassCard(tint: .flyMeAccent, padding: FlyMeSpace.lg, cornerRadius: FlyMeRadius.xl) {
+                            VStack(alignment: .leading, spacing: 14) {
+                                ModuleHeader("资料", symbol: "person.crop.circle.fill", tint: .flyMeAccent)
+
+                                HStack(spacing: 16) {
+                                    FriendAvatar(profile: preview, size: 60)
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        PhotosPicker(selection: $photo, matching: .images) {
+                                            Label("更换头像", systemImage: "photo")
+                                                .font(.caption.weight(.semibold))
+                                        }
+                                        .buttonStyle(.glass)
+                                        .buttonBorderShape(.capsule)
+                                        .controlSize(.small)
+
+                                        if avatar != nil {
+                                            Button("恢复默认头像") {
+                                                photo = nil
+                                                avatar = nil
+                                            }
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                }
+
+                                if isLoadingPhoto {
+                                    ProgressView().controlSize(.small)
+                                }
+
+                                VStack(alignment: .leading, spacing: 6) {
+                                    TextField("好友昵称", text: $name)
+                                        .textContentType(.nickname)
+                                        .padding(12)
+                                        .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    if name != identity.defaultProfile.name {
+                                        Button("恢复默认昵称") { name = identity.defaultProfile.name }
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+
+                        GlassCard(padding: 15, cornerRadius: FlyMeRadius.xl) {
+                            VStack(spacing: 0) {
+                                Toggle("允许邮箱查找", isOn: $discoverable)
+                                    .font(.subheadline.weight(.semibold))
+                                    .disabled(identity.email == nil)
+                                    .tint(.flyMeAccent)
+                                    .frame(minHeight: 48)
+
+                                Divider().overlay(Color.flyMeHairline)
+
+                                Toggle("参与排行榜", isOn: $sharesScore)
+                                    .font(.subheadline.weight(.semibold))
+                                    .tint(.flyMeAccent)
+                                    .frame(minHeight: 48)
+                            }
+                        }
+
+                        if let message {
+                            StatusPill(text: message, symbol: "exclamationmark.triangle", tint: .orange)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    if isLoadingPhoto { ProgressView("正在处理头像…") }
-                    if avatar != nil {
-                        Button("恢复 Google 头像") {
-                            photo = nil
-                            avatar = nil
-                        }
-                    }
-                    TextField("好友昵称", text: $name)
-                        .textContentType(.nickname)
-                    if name != identity.defaultProfile.name {
-                        Button("恢复 Google 昵称") { name = identity.defaultProfile.name }
-                    }
+                    .padding(16)
                 }
-
-                Section {
-                    Toggle("允许通过 Google 邮箱找到我", isOn: $discoverable)
-                        .disabled(identity.email == nil)
-                } footer: {
-                    Text("知道你完整邮箱的人可发好友申请。")
-                }
-
-                Section {
-                    Toggle("参与好友排行榜", isOn: $sharesScore)
-                } footer: {
-                    Text("昵称、头像、指数和最近打卡时间仅向好友显示。")
-                }
-
-                if let message { Text(message).foregroundStyle(.secondary) }
+                .scrollIndicators(.hidden)
+                .disabled(isSaving)
             }
-            .disabled(isSaving)
             .navigationTitle("好友资料")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -609,7 +855,7 @@ private struct FriendProfileEditor: View {
                 avatar = thumbnail
             } catch {
                 guard !Task.isCancelled else { return }
-                message = "无法读取这张图片，请重新选择。"
+                message = "图片读取失败"
             }
         }
     }
@@ -631,7 +877,7 @@ private struct FriendProfileEditor: View {
                                               sharesScore: sharesScore, original: original)
                 dismiss()
             } catch {
-                message = friendMessage(error, fallback: "保存失败，请检查网络后重试。")
+                message = friendMessage(error, fallback: "保存失败")
             }
         }
     }
@@ -669,6 +915,9 @@ private struct FriendAvatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(.circle)
+        .overlay {
+            Circle().strokeBorder(Color.flyMeHairline, lineWidth: 0.8)
+        }
         .accessibilityHidden(true)
     }
 

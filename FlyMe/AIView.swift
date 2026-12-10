@@ -27,6 +27,7 @@ struct AIView: View {
     @Environment(CheckInStore.self) private var store
     @Environment(AISettings.self) private var settings
     @Environment(AIConversationStore.self) private var conversations
+    @Environment(\.colorScheme) private var colorScheme
     let onReturnHome: () -> Void
     let onCheckInComplete: (CheckIn) -> Void
 
@@ -46,7 +47,7 @@ struct AIView: View {
 
     var body: some View {
         ZStack {
-            AuroraBackground()
+            AuroraBackground(accent: .flyMeMint)
 
             GeometryReader { geometry in
                 let contentWidth = min(geometry.size.width, visibleScreenWidth ?? geometry.size.width)
@@ -75,7 +76,7 @@ struct AIView: View {
             }
         }
         .sheet(isPresented: $showingSettings) {
-            AISettingsView()
+            AISettingsView(initialTab: .assistant)
                 .presentationDetents([.large])
                 .presentationBackground(.ultraThinMaterial)
         }
@@ -84,8 +85,8 @@ struct AIView: View {
                 .presentationDetents([.medium, .large])
                 .presentationBackground(.ultraThinMaterial)
         }
-        .alert("暂时无法连接智能服务", isPresented: .constant(errorMessage != nil)) {
-            Button("知道了") { errorMessage = nil }
+        .alert("连接失败", isPresented: .constant(errorMessage != nil)) {
+            Button("好") { errorMessage = nil }
         } message: {
             Text(errorMessage ?? "")
         }
@@ -132,46 +133,40 @@ struct AIView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
-            Text("智能助手")
-                .font(.largeTitle.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            HeaderIconButton(symbol: "chevron.left", label: "回到今天", tint: .flyMeMint, size: .regular) {
+                isInputFocused = false
+                onReturnHome()
+            }
 
-            HStack(spacing: 5) {
-                headerIconButton(symbol: "house.fill", label: "回到今天") {
-                    isInputFocused = false
-                    onReturnHome()
-                }
-                headerIconButton(symbol: "plus", label: "新对话") {
+            HStack(spacing: 7) {
+                Text("助手")
+                    .font(.title2.weight(.bold))
+                    .fontDesign(.rounded)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Circle()
+                    .fill(settings.hasAPIKey ? Color.flyMeMint : Color.orange)
+                    .frame(width: 7, height: 7)
+                    .accessibilityLabel(settings.hasAPIKey ? "已配置" : "未配置")
+            }
+
+            Spacer(minLength: 6)
+
+            HStack(spacing: 8) {
+                HeaderIconButton(symbol: "plus", label: "新对话", size: .regular) {
                     newConversation()
                 }
-                headerIconButton(symbol: "clock.arrow.circlepath", label: "历史对话") {
+                HeaderIconButton(symbol: "clock.arrow.circlepath", label: "历史对话", size: .regular) {
                     showingHistory = true
                 }
-                headerIconButton(symbol: "gearshape.fill", label: "智能助手设置") {
+                HeaderIconButton(symbol: "gearshape.fill", label: "智能助手设置", size: .regular) {
                     showingSettings = true
                 }
             }
-            .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.top, 18)
-        .padding(.bottom, 10)
-    }
-
-    private func headerIconButton(symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .contentShape(.circle)
-                .glassEffect(.regular.interactive(), in: .circle)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
+        .padding(.horizontal, FlyMeSpace.lg)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
     }
 
     private var conversation: some View {
@@ -186,14 +181,26 @@ struct AIView: View {
                         proposedRecordsCard
                     }
                     if isLoading {
-                        ProgressView()
-                            .accessibilityLabel("正在回复")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 4)
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("正在思考…")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.flyMeSurface, in: .capsule)
+                        .overlay {
+                            Capsule().strokeBorder(Color.flyMeHairline, lineWidth: 0.7)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("正在回复")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
+                .padding(.horizontal, FlyMeSpace.lg)
+                .padding(.top, 8)
                 .padding(.bottom, 18)
                 .frame(maxWidth: .infinity)
             }
@@ -211,19 +218,19 @@ struct AIView: View {
         }
     }
 
-    private func promptButton(_ title: String, prompt: String? = nil) -> some View {
+    private func promptChip(_ title: String, symbol: String, prompt: String) -> some View {
         Button {
-            send(prompt ?? title)
+            send(prompt)
         } label: {
-            Text(title)
+            Label(title, systemImage: symbol)
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.82)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
+                .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
         .disabled(isLoading)
     }
 
@@ -233,16 +240,16 @@ struct AIView: View {
             HStack {
                 Spacer(minLength: 52)
                 ViewThatFits(in: .horizontal) {
-                    bubbleText(message, color: .cyan.opacity(0.2))
+                    bubbleText(message, isUser: true)
                         .fixedSize(horizontal: true, vertical: false)
-                    bubbleText(message, color: .cyan.opacity(0.2))
+                    bubbleText(message, isUser: true)
                         .frame(maxWidth: 260, alignment: .leading)
                 }
             }
             .frame(maxWidth: .infinity)
         } else {
             HStack {
-                bubbleText(message, color: .white.opacity(0.07))
+                bubbleText(message, isUser: false)
                     .frame(maxWidth: 310, alignment: .leading)
                 Spacer(minLength: 52)
             }
@@ -250,13 +257,24 @@ struct AIView: View {
         }
     }
 
-    private func bubbleText(_ message: AIMessage, color: Color) -> some View {
-        Text(renderedContent(for: message))
+    private func bubbleText(_ message: AIMessage, isUser: Bool) -> some View {
+        let isDark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return Text(renderedContent(for: message))
             .font(.body)
             .lineSpacing(4)
             .textSelection(.enabled)
             .padding(14)
-            .background(color, in: .rect(cornerRadius: 20))
+            .background(
+                isUser ? Color.flyMeMint.opacity(isDark ? 0.22 : 0.14) : Color.flyMeSurface,
+                in: shape
+            )
+            .overlay {
+                shape.strokeBorder(
+                    isUser ? Color.flyMeMint.opacity(isDark ? 0.34 : 0.26) : Color.flyMeHairline,
+                    lineWidth: 0.75
+                )
+            }
     }
 
     private func renderedContent(for message: AIMessage) -> AttributedString {
@@ -276,8 +294,6 @@ struct AIView: View {
     private func formattedAssistantContent(_ content: String) -> String {
         var formatted = content.replacingOccurrences(of: "\r\n", with: "\n")
 
-        // Models occasionally return list items in one paragraph. Give each item
-        // its own visually distinct paragraph while leaving normal prose intact.
         let inlineListBoundary = #"(?<!\n)[ \t]+(?=(?:[1-9]|1[0-9])[.、][ \t]*)"#
         formatted = formatted.replacingOccurrences(
             of: inlineListBoundary,
@@ -297,35 +313,29 @@ struct AIView: View {
 
     private var composer: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 7) {
-                promptButton("总结趋势", prompt: "请总结我的近 14 天趋势，并给一个简短判断。")
-                promptButton("给建议", prompt: "请根据我的趋势给 3 条具体、低压力、今天就能做的建议。")
-                promptButton("补记记录", prompt: "我想让你帮我补记记录。请告诉我可以直接怎么说，并提醒我你会先生成待确认记录。")
+            HStack(spacing: 8) {
+                promptChip("趋势", symbol: "chart.xyaxis.line", prompt: "请总结我的近 14 天趋势，并给一个简短判断。")
+                promptChip("建议", symbol: "sparkles", prompt: "请根据我的趋势给 3 条具体、低压力、今天就能做的建议。")
+                promptChip("补记", symbol: "plus.circle", prompt: "我想让你帮我补记记录。请告诉我可以直接怎么说，并提醒我你会先生成待确认记录。")
             }
 
             HStack(alignment: .bottom, spacing: 10) {
                 TextField("输入消息", text: $input, axis: .vertical)
                     .lineLimit(1...4)
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 9)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
                     .frame(minHeight: 42)
                     .focused($isInputFocused)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                    .glassEffect(.regular, in: .rect(cornerRadius: 20))
 
-                Button {
+                Button("发送消息", systemImage: "arrow.up") {
                     send()
-                } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 42, height: 42)
-                        .contentShape(.circle)
-                        .glassEffect(
-                            .regular.tint(.cyan.opacity(canSend ? 0.9 : 0.12)).interactive(),
-                            in: .circle
-                        )
                 }
-                .buttonStyle(.plain)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .tint(.flyMeMint)
                 .disabled(!canSend)
             }
         }
@@ -339,48 +349,63 @@ struct AIView: View {
     }
 
     private var proposedRecordsCard: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 13) {
-                Label("待确认记录", systemImage: "square.and.pencil")
-                    .font(.headline)
-                    .foregroundStyle(.cyan)
+        GlassCard(tint: .cyan, padding: 15, cornerRadius: FlyMeRadius.lg, elevation: .elevated) {
+            VStack(alignment: .leading, spacing: 12) {
+                ModuleHeader("待确认", symbol: "square.and.pencil", tint: .cyan) {
+                    StatusPill(text: "\(proposedCheckIns.count)", tint: .cyan)
+                }
 
                 ForEach($proposedCheckIns) { $item in
-                    HStack(spacing: 10) {
-                        Image(systemName: item.kind.displaySymbol(discreetMode: discreetMode))
-                            .foregroundStyle(item.kind.displayTint(discreetMode: discreetMode))
-                            .frame(width: 30, height: 30)
-                            .background(item.kind.displayTint(discreetMode: discreetMode).opacity(0.14), in: .circle)
-                        VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .top, spacing: 10) {
+                        ModuleIconBadge(
+                            symbol: item.kind.displaySymbol(discreetMode: discreetMode),
+                            tint: item.kind.displayTint(discreetMode: discreetMode),
+                            size: 32,
+                            cornerRadius: 10
+                        )
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(item.kind.displayTitle(discreetMode: discreetMode, coded: true))
                                 .font(.subheadline.weight(.semibold))
                             Text(item.date.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption2)
+                                .font(.caption2.monospacedDigit())
                                 .foregroundStyle(.secondary)
                             if !item.note.isEmpty {
                                 Text(item.note)
                                     .font(.caption2)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(.secondary)
                                     .lineLimit(2)
                             }
                             if item.kind == .masturbation {
-                                Picker("记录方式", selection: $item.subtype) {
+                                Picker("方式", selection: $item.subtype) {
                                     ForEach(MasturbationSubtype.allCases) { subtype in
                                         Text(subtype.title).tag(subtype)
                                     }
                                 }
                                 .pickerStyle(.segmented)
+                                .padding(.top, 2)
                             }
                         }
-                        Spacer()
+                        Spacer(minLength: 4)
+                        Button {
+                            proposedCheckIns.removeAll { $0.id == item.id }
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("移除这条待确认记录")
                     }
+                    .padding(10)
+                    .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
 
                 HStack(spacing: 10) {
                     Button {
                         proposedCheckIns.removeAll()
                     } label: {
-                        Text("取消")
+                        Text("忽略")
+                            .font(.subheadline.weight(.medium))
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glass)
@@ -388,7 +413,8 @@ struct AIView: View {
                     Button {
                         confirmProposedRecords()
                     } label: {
-                        Text("确认记录")
+                        Text("确认写入 \(proposedCheckIns.count) 条")
+                            .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.glassProminent)
@@ -496,56 +522,61 @@ struct AIConversationHistoryView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(spacing: 10) {
-                    ForEach(conversations.conversations) { conversation in
-                        HStack(spacing: 10) {
-                            Button {
-                                conversations.select(conversation)
-                                dismiss()
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: conversation.id == conversations.activeConversationID ? "checkmark.circle.fill" : "message.fill")
-                                        .foregroundStyle(conversation.id == conversations.activeConversationID ? .cyan : .secondary)
-                                        .frame(width: 30)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(conversation.title)
-                                            .font(.headline)
-                                            .lineLimit(1)
-                                        Text("\(conversation.messages.count) 条消息 · \(conversation.updatedAt.formatted(date: .abbreviated, time: .shortened))")
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
+            ZStack {
+                AuroraBackground(accent: .flyMeMint)
 
-                            Button(role: .destructive) {
-                                pendingDeletion = conversation
-                            } label: {
-                                Image(systemName: "trash.fill")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.red)
-                                    .frame(width: 36, height: 36)
-                                    .contentShape(.circle)
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(conversations.conversations) { conversation in
+                            let active = conversation.id == conversations.activeConversationID
+                            GlassCard(tint: active ? .flyMeMint : nil, padding: 14, cornerRadius: 20) {
+                                HStack(spacing: 10) {
+                                    Button {
+                                        conversations.select(conversation)
+                                        dismiss()
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            ModuleIconBadge(
+                                                symbol: active ? "checkmark.circle.fill" : "message.fill",
+                                                tint: active ? .flyMeMint : .secondary,
+                                                size: 34,
+                                                cornerRadius: 11
+                                            )
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(conversation.title)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .lineLimit(1)
+                                                Text("\(conversation.messages.count) 条 · \(conversation.updatedAt.formatted(date: .abbreviated, time: .shortened))")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.secondary)
+                                            }
+                                            Spacer(minLength: 0)
+                                        }
+                                        .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button("删除对话", systemImage: "trash.fill", role: .destructive) {
+                                        pendingDeletion = conversation
+                                    }
+                                    .labelStyle(.iconOnly)
+                                    .buttonStyle(.glass)
+                                    .buttonBorderShape(.circle)
+                                    .controlSize(.small)
+                                    .tint(.red)
+                                }
                             }
-                            .buttonStyle(.glass)
-                            .accessibilityLabel("删除对话")
-                        }
-                        .padding(14)
-                        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
-                        .contextMenu {
-                            Button("删除对话", systemImage: "trash", role: .destructive) {
-                                pendingDeletion = conversation
+                            .contextMenu {
+                                Button("删除对话", systemImage: "trash", role: .destructive) {
+                                    pendingDeletion = conversation
+                                }
                             }
                         }
                     }
+                    .padding(16)
                 }
-                .padding(16)
+                .scrollIndicators(.hidden)
             }
-            .scrollIndicators(.hidden)
             .navigationTitle("历史对话")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -559,7 +590,7 @@ struct AIConversationHistoryView: View {
                     Button("完成") { dismiss() }
                 }
             }
-            .alert("删除这段对话？", isPresented: deletionBinding) {
+            .alert("删除对话？", isPresented: deletionBinding) {
                 Button("取消", role: .cancel) {
                     pendingDeletion = nil
                 }
@@ -569,8 +600,6 @@ struct AIConversationHistoryView: View {
                     }
                     pendingDeletion = nil
                 }
-            } message: {
-                Text("此操作无法撤销。")
             }
         }
     }
@@ -587,115 +616,173 @@ struct AIConversationHistoryView: View {
     }
 }
 
+enum AISettingsTab: String, CaseIterable, Identifiable {
+    case assistant = "助手"
+    case companion = "陪伴"
+
+    var id: Self { self }
+
+    var accent: Color {
+        switch self {
+        case .assistant: .flyMeMint
+        case .companion: .flyMePink
+        }
+    }
+}
+
 struct AISettingsView: View {
-    @Environment(AISettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
-    @State private var apiKey = ""
-    @State private var statusMessage: String?
-    var companionVoice: CompanionVoiceSettings?
+    var initialTab: AISettingsTab = .assistant
 
     var body: some View {
-        @Bindable var settings = settings
-
         NavigationStack {
+            AISettingsContent(initialTab: initialTab)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
+struct AISettingsContent: View {
+    @Environment(AISettings.self) private var assistantSettings
+    @Environment(CompanionStore.self) private var companion
+    @State private var selectedTab: AISettingsTab
+    @State private var apiKey = ""
+    @State private var statusMessage: String?
+
+    init(initialTab: AISettingsTab = .assistant) {
+        _selectedTab = State(initialValue: initialTab)
+    }
+
+    private var activeSettings: AISettings {
+        selectedTab == .assistant ? assistantSettings : companion.modelSettings
+    }
+
+    var body: some View {
+        ZStack {
+            AuroraBackground(accent: selectedTab.accent)
+
             ScrollView {
-                VStack(spacing: 18) {
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Label(companionVoice == nil ? "服务商" : "文字对话", systemImage: "network")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(.cyan)
-                            LabeledContent("服务商") {
-                                Picker("服务商", selection: $settings.provider) {
-                                    ForEach(AIProvider.allCases) { provider in
-                                        Text(provider.title).tag(provider)
-                                    }
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.menu)
-                            }
-
-                            if settings.provider == .grok {
-                                LabeledContent("接口地址", value: settings.provider.defaultBaseURL)
-                            } else {
-                                field("接口地址", text: $settings.baseURL)
-                            }
-                            field("模型名称", text: $settings.model)
-
-                            SecureField(settings.hasAPIKey ? "密钥已保存" : "接口密钥", text: $apiKey)
-                                .textContentType(.password)
-                                .padding(13)
-                                .background(.white.opacity(0.06), in: .rect(cornerRadius: 14))
-
-                            Button {
-                                saveKey()
-                            } label: {
-                                Label("保存密钥", systemImage: "key.fill")
-                                    .frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.glassProminent)
-                            .tint(.cyan)
-                            .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                            if let statusMessage {
-                                Text(statusMessage)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                VStack(spacing: 14) {
+                    Picker("AI 场景", selection: $selectedTab) {
+                        ForEach(AISettingsTab.allCases) { tab in
+                            Text(tab.rawValue).tag(tab)
                         }
                     }
+                    .pickerStyle(.segmented)
 
-                    if let companionVoice {
-                        Text("对话会发送给所选服务商。")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        CompanionVoiceSettingsCard(settings: companionVoice)
+                    modelCard(for: activeSettings, accent: selectedTab.accent)
+
+                    if selectedTab == .assistant {
+                        assistantOptionsCard
                     } else {
-                        GlassCard {
-                            VStack(alignment: .leading, spacing: 12) {
-                                Text("发送趋势给服务商").font(.headline)
-                                Toggle("附带各类记录次数", isOn: $settings.shareDetailedCategories)
-                                    .tint(.purple)
-                            }
-                        }
+                        CompanionVoiceSettingsCard(settings: companion.voiceSettings)
                     }
                 }
                 .padding(16)
+                .padding(.bottom, 32)
             }
             .scrollIndicators(.hidden)
-            .onChange(of: settings.provider) {
-                apiKey = ""
-                statusMessage = nil
-            }
-            .navigationTitle(companionVoice == nil ? "智能助手设置" : "虚拟人物大模型")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+        }
+        .onChange(of: selectedTab) {
+            apiKey = ""
+            statusMessage = nil
+        }
+        .onChange(of: activeSettings.provider) {
+            apiKey = ""
+            statusMessage = nil
+        }
+        .navigationTitle("AI 模型")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+
+    private func modelCard(for target: AISettings, accent: Color) -> some View {
+        @Bindable var settings = target
+        return GlassCard(tint: accent, padding: FlyMeSpace.lg, cornerRadius: FlyMeRadius.xl) {
+            VStack(alignment: .leading, spacing: 12) {
+                ModuleHeader(
+                    selectedTab == .assistant ? "助手模型" : "陪伴模型",
+                    symbol: "network",
+                    tint: accent
+                ) {
+                    StatusPill(
+                        text: settings.hasAPIKey ? "已配置" : "未配置",
+                        tint: settings.hasAPIKey ? .flyMeMint : .orange
+                    )
+                }
+
+                LabeledContent("服务商") {
+                    Picker("服务商", selection: $settings.provider) {
+                        ForEach(AIProvider.allCases) { provider in
+                            Text(provider.title).tag(provider)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+
+                if settings.provider == .grok {
+                    LabeledContent("地址", value: settings.provider.defaultBaseURL)
+                        .font(.caption)
+                } else {
+                    field("接口地址", text: $settings.baseURL)
+                }
+                field("模型名称", text: $settings.model)
+
+                SecureField(settings.hasAPIKey ? "密钥已保存" : "API 密钥", text: $apiKey)
+                    .textContentType(.password)
+                    .padding(12)
+                    .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                Button {
+                    saveKey(into: target)
+                } label: {
+                    Label("保存密钥", systemImage: "key.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(accent)
+                .disabled(apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                if let statusMessage {
+                    StatusPill(text: statusMessage, symbol: "checkmark.circle", tint: .flyMeMint)
                 }
             }
+        }
+    }
+
+    private var assistantOptionsCard: some View {
+        @Bindable var settings = assistantSettings
+        return GlassCard(padding: 15, cornerRadius: FlyMeRadius.lg) {
+            Toggle(isOn: $settings.shareDetailedCategories) {
+                HStack(spacing: 12) {
+                    ModuleIconBadge(symbol: "chart.bar.doc.horizontal", tint: .purple, size: 32, cornerRadius: 10)
+                    Text("附带分类明细")
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
+            .tint(.purple)
         }
     }
 
     private func field(_ title: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            TextField(title, text: text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .padding(13)
-                .background(.white.opacity(0.06), in: .rect(cornerRadius: 14))
-        }
+        TextField(title, text: text)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .padding(12)
+            .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private func saveKey() {
+    private func saveKey(into target: AISettings) {
         do {
-            try settings.saveAPIKey(apiKey)
+            try target.saveAPIKey(apiKey)
             apiKey = ""
-            statusMessage = "接口密钥已安全保存到本机。"
+            statusMessage = "已保存"
         } catch {
             statusMessage = error.localizedDescription
         }

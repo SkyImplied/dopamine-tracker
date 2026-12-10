@@ -3,15 +3,14 @@ import SwiftUI
 struct MasturbationChoiceView: View {
     @AppStorage("discreetMode") private var discreetMode = true
     @AccessibilityFocusState private var headingFocused: Bool
-    @ScaledMetric(relativeTo: .headline) private var buttonWidth = 128.0
-    @ScaledMetric(relativeTo: .headline) private var buttonHeight = 98.0
+    @ScaledMetric(relativeTo: .headline) private var buttonHeight = 96.0
     @State private var contentHeight: CGFloat?
     let onCancel: () -> Void
     let onSelect: (MasturbationSubtype) -> Void
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
+            VStack(spacing: 16) {
                 header
                 choices
             }
@@ -23,15 +22,15 @@ struct MasturbationChoiceView: View {
             }
         }
         .scrollIndicators(.hidden)
-        .presentationDetents([.height(contentHeight ?? 225)])
+        .presentationDetents([.height(contentHeight ?? 215)])
         .accessibilityAction(.escape, onCancel)
         .onAppear { headingFocused = true }
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .center, spacing: 8) {
             Text(CheckInKind.masturbation.displayTitle(discreetMode: discreetMode, coded: true))
-                .font(.title2.weight(.semibold))
+                .font(.system(size: 24, weight: .bold, design: .rounded))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($headingFocused)
             Spacer(minLength: 6)
@@ -39,31 +38,30 @@ struct MasturbationChoiceView: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
-                .controlSize(.large)
+                .controlSize(.regular)
         }
     }
 
     private var choices: some View {
-        GlassEffectContainer(spacing: 8) {
+        GlassEffectContainer(spacing: 12) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 24) {
+                HStack(spacing: 14) {
                     choice(.solo)
                     choice(.assisted)
                 }
-                VStack(spacing: 22) {
+                VStack(spacing: 14) {
                     choice(.solo)
                     choice(.assisted)
                 }
             }
-            .padding(.vertical, 18)
+            .padding(.bottom, 6)
         }
     }
 
     private func choice(_ subtype: MasturbationSubtype) -> some View {
         let assisted = subtype == .assisted
         let title = assisted ? "他人协助" : "自己"
-        let tint = assisted ? Color(red: 0.34, green: 0.81, blue: 0.79) : Color(red: 0.64, green: 0.48, blue: 1)
-        let shape = RoundedRectangle(cornerRadius: 22)
+        let tint = assisted ? Color.flyMeMint : Color.purple
 
         return Button {
             onSelect(subtype)
@@ -71,27 +69,21 @@ struct MasturbationChoiceView: View {
             VStack(spacing: 8) {
                 Image(systemName: assisted ? "person.2.fill" : "person.fill")
                     .font(.title2.weight(.semibold))
-                    .frame(height: 30)
                     .foregroundStyle(tint)
+                    .frame(height: 28)
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(.headline)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.75)
             }
-            .frame(width: buttonWidth, height: buttonHeight)
-            .foregroundStyle(.primary)
-            .glassEffect(.clear.interactive(), in: shape)
-            .contentShape(shape)
+            .frame(maxWidth: .infinity)
+            .frame(height: buttonHeight)
         }
-        .buttonStyle(.plain)
-        .background {
-            shape
-                .strokeBorder(tint.opacity(0.54), lineWidth: 3)
-                .blur(radius: 10)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.roundedRectangle(radius: 22))
+        .tint(tint)
         .accessibilityHint("保存这条记录")
     }
 }

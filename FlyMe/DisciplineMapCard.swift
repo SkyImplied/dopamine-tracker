@@ -12,63 +12,60 @@ struct DisciplineMapCard: View {
     var body: some View {
         let coordinates = locationStore.locations(for: store.activeCloudKey)
         let pins = visiblePins(at: coordinates)
-        GlassCard {
+        let count = pins.reduce(0) { $0 + $1.records.count }
+
+        GlassCard(tint: .teal, padding: FlyMeSpace.lg, cornerRadius: FlyMeRadius.xl) {
             VStack(alignment: .leading, spacing: 12) {
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        title
-                        Spacer()
+                ModuleHeader("足迹", symbol: "map.fill", tint: .teal) {
+                    HStack(spacing: 8) {
                         filters
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        title
-                        filters
+                        locationControls
                     }
                 }
 
-                DisciplineMap(pins: pins, discreetMode: discreetMode)
+                if !locationStore.isEnabled && coordinates.isEmpty {
+                    VStack(spacing: 12) {
+                        ModuleIconBadge(symbol: "location.viewfinder", tint: .teal, size: 42, cornerRadius: 14)
+                        Button {
+                            locationStore.setEnabled(true)
+                        } label: {
+                            Label("开启定位", systemImage: "location.fill")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                        .tint(.teal)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 24)
+                    .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                } else {
+                    DisciplineMap(
+                        pins: pins,
+                        pinCount: count,
+                        statusText: locationStatus(hasLocations: !coordinates.isEmpty, hasPins: !pins.isEmpty),
+                        discreetMode: discreetMode
+                    )
                     .id(store.activeCloudKey)
-
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        recordCount(pins)
-                        Spacer()
-                        locationControls
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        recordCount(pins)
-                        locationControls
-                    }
-                }
-
-                if let status = locationStatus(hasLocations: !coordinates.isEmpty, hasPins: !pins.isEmpty) {
-                    Text(status)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
             }
         }
     }
 
-    private var title: some View {
-        Label("自律地图", systemImage: "map")
-            .font(.title3.weight(.semibold))
-            .accessibilityAddTraits(.isHeader)
-    }
-
     private var filters: some View {
         Menu {
-            Button("全部指标", systemImage: "line.3.horizontal") {
+            Button("全部", systemImage: "line.3.horizontal") {
                 selectedKinds = Set(CheckInKind.allCases)
             }
-            Menu("仅显示一个指标", systemImage: "scope") {
+            Menu("仅看单项", systemImage: "scope") {
                 ForEach(CheckInKind.allCases) { kind in
                     Button(kindTitle(kind), systemImage: kind.displaySymbol(discreetMode: discreetMode)) {
                         selectedKinds = [kind]
                     }
                 }
             }
-            Section("地图指标") {
+            Section("筛选") {
                 ForEach(CheckInKind.allCases) { kind in
                     Button {
                         if selectedKinds.remove(kind) == nil {
@@ -83,38 +80,35 @@ struct DisciplineMapCard: View {
             }
         } label: {
             Label(filterTitle, systemImage: "line.3.horizontal.decrease")
-                .font(.subheadline.weight(.medium))
+                .font(.caption.weight(.semibold))
         }
         .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
         .accessibilityLabel("地图指标")
         .accessibilityValue(filterTitle)
     }
 
     private var filterTitle: String {
-        if selectedKinds.count == CheckInKind.allCases.count { return "全部指标" }
+        if selectedKinds.count == CheckInKind.allCases.count { return "全部" }
         if selectedKinds.count == 1, let kind = selectedKinds.first { return kindTitle(kind) }
-        return "\(selectedKinds.count) 项指标"
+        return "\(selectedKinds.count) 项"
     }
 
     private func kindTitle(_ kind: CheckInKind) -> String {
         kind.displayTitle(discreetMode: discreetMode, coded: true)
     }
 
-    private func recordCount(_ pins: [DisciplineMapPin]) -> some View {
-        let count = pins.reduce(0) { $0 + $1.records.count }
-        return Label("\(count) 条地点记录", systemImage: "mappin")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-    }
-
     @ViewBuilder
     private var locationControls: some View {
         if !locationStore.isEnabled {
-            Button("开启地点记录", systemImage: "location") {
+            Button("开启地点记录", systemImage: "location.slash") {
                 locationStore.setEnabled(true)
             }
-            .font(.subheadline.weight(.medium))
+            .labelStyle(.iconOnly)
             .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.small)
         } else {
             Menu {
                 if locationStore.authorizationStatus == .notDetermined {
@@ -123,34 +117,34 @@ struct DisciplineMapCard: View {
                     }
                 }
                 if locationStore.authorizationStatus == .denied || locationStore.authorizationStatus == .restricted {
-                    Button("打开系统设置", systemImage: "gear") {
+                    Button("系统设置", systemImage: "gear") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
                 }
-                Button("关闭地点记录", systemImage: "location.slash") {
+                Button("关闭定位", systemImage: "location.slash", role: .destructive) {
                     locationStore.setEnabled(false)
                 }
             } label: {
-                Label("定位设置", systemImage: "location")
-                    .font(.subheadline.weight(.medium))
+                Image(systemName: "location.fill")
+                    .font(.caption.weight(.semibold))
             }
             .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.small)
+            .tint(.teal)
+            .accessibilityLabel("定位设置")
         }
     }
 
     private func locationStatus(hasLocations: Bool, hasPins: Bool) -> String? {
-        guard locationStore.isEnabled else {
-            return "打卡地点仅存本机。"
-        }
+        guard locationStore.isEnabled else { return "未开启定位" }
         switch locationStore.authorizationStatus {
-        case .denied, .restricted:
-            return "请在系统设置中允许定位。"
-        case .notDetermined:
-            return "等待定位授权。"
+        case .denied, .restricted: return "无定位权限"
+        case .notDetermined: return "待授权"
         default:
-            if locationStore.lastCaptureFailed { return "未能保存地点，下次打卡重试。" }
+            if locationStore.lastCaptureFailed { return "定位重试中" }
             guard !hasPins else { return nil }
-            return hasLocations ? "所选指标暂无地点。" : "下次打卡时记录地点。"
+            return hasLocations ? "无匹配地点" : "暂无足迹"
         }
     }
 
@@ -194,6 +188,8 @@ private struct DisciplineMapPin: Identifiable {
 
 private struct DisciplineMap: View {
     let pins: [DisciplineMapPin]
+    let pinCount: Int
+    let statusText: String?
     let discreetMode: Bool
     @State private var camera: MapCameraPosition = .automatic
     @State private var scale: MapScale? = .overview
@@ -203,21 +199,15 @@ private struct DisciplineMap: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 4) {
+            Picker("地图视角", selection: Binding(
+                get: { scale ?? .overview },
+                set: { setScale($0) }
+            )) {
                 ForEach(MapScale.allCases) { preset in
-                    Button(preset.rawValue) { setScale(preset) }
-                        .font(.subheadline.weight(scale == preset ? .semibold : .regular))
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(scale == preset ? .white.opacity(0.12) : .clear, in: .rect(cornerRadius: 8))
-                        .contentShape(.rect)
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(scale == preset ? .isSelected : [])
+                    Text(preset.rawValue).tag(preset)
                 }
             }
-            .padding(4)
-            .background(.quaternary, in: .rect(cornerRadius: 12))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("地图视角")
+            .pickerStyle(.segmented)
 
             Map(position: $camera, interactionModes: [.pan, .zoom], selection: $selection) {
                 ForEach(pins) { pin in
@@ -236,17 +226,27 @@ private struct DisciplineMap: View {
                 lastCenter = context.region.center
                 if camera.positionedByUser { scale = nil }
             }
-            .frame(height: 260)
-            .clipShape(.rect(cornerRadius: 16))
-            .overlay {
-                if pins.isEmpty {
-                    Text("暂无匹配的地点")
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(.regularMaterial, in: .capsule)
-                        .allowsHitTesting(false)
+            .frame(height: 245)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 6) {
+                    Label("\(pinCount)", systemImage: "mappin.and.ellipse")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(.ultraThinMaterial, in: .capsule)
+
+                    if let statusText {
+                        Text(statusText)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(.ultraThinMaterial, in: .capsule)
+                    }
                 }
+                .padding(10)
+                .allowsHitTesting(false)
             }
             .accessibilityIdentifier("disciplineMap")
         }
@@ -281,8 +281,8 @@ private struct DisciplineMap: View {
     }
 
     private func pinTitle(_ pin: DisciplineMapPin) -> String {
-        if pin.records.count > 1 { return "\(pin.records.count) 条记录" }
-        return pin.kind?.displayTitle(discreetMode: discreetMode, coded: true) ?? "打卡地点"
+        if pin.records.count > 1 { return "\(pin.records.count)" }
+        return pin.kind?.displayTitle(discreetMode: discreetMode, coded: true) ?? "足迹"
     }
 
     private enum MapScale: String, CaseIterable, Identifiable {
@@ -312,20 +312,23 @@ private struct DisciplineMapPinDetails: View {
     var body: some View {
         NavigationStack {
             List(pin.records) { entry in
-                Label {
-                    VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 12) {
+                    ModuleIconBadge(
+                        symbol: entry.kind.displaySymbol(discreetMode: discreetMode),
+                        tint: entry.kind.displayTint(discreetMode: discreetMode),
+                        size: 34,
+                        cornerRadius: 10
+                    )
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(entry.kind.displayTitle(discreetMode: discreetMode, coded: true))
-                            .font(.headline)
+                            .font(.subheadline.weight(.semibold))
                         Text(entry.date, format: .dateTime.month().day().hour().minute())
-                            .font(.subheadline)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                } icon: {
-                    Image(systemName: entry.kind.displaySymbol(discreetMode: discreetMode))
-                        .foregroundStyle(entry.kind.displayTint(discreetMode: discreetMode))
                 }
             }
-            .navigationTitle("地点记录")
+            .navigationTitle("足迹")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

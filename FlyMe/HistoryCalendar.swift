@@ -2,7 +2,7 @@ import SwiftUI
 
 struct HistoryCalendar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.colorScheme) private var colorScheme
     let store: CheckInStore
     let discreetMode: Bool
     @Binding var visibleDate: Date
@@ -14,17 +14,13 @@ struct HistoryCalendar: View {
     @ScaledMetric(relativeTo: .subheadline) private var dayHeight = 46.0
 
     private let weekdays = ["一", "二", "三", "四", "五", "六", "日"]
-    private let dayColumns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
-    private let monthColumns = [GridItem(.adaptive(minimum: 90, maximum: 190), spacing: 8)]
+    private let dayColumns = Array(repeating: GridItem(.flexible(), spacing: 5), count: 7)
+    private let monthColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
         return calendar
-    }
-
-    private var metricColumns: [GridItem] {
-        [GridItem(.adaptive(minimum: dynamicType.isAccessibilitySize ? 150 : 94), spacing: 8)]
     }
 
     private var pageAnimation: Animation {
@@ -49,11 +45,10 @@ struct HistoryCalendar: View {
         let count = kind.map { period.kinds[$0, default: 0] } ?? period.count
         let activeDays = period.days.values.count { $0.count(for: kind) > 0 }
 
-        GlassCard {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("时光云图")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
+        GlassCard(padding: 16, cornerRadius: 24) {
+            VStack(alignment: .leading, spacing: 14) {
+                periodNavigation(start: start, calendar: calendar, days: activeDays, count: count)
+
                 Picker("云图范围", selection: Binding(get: { range }, set: {
                     pageDirection = 0
                     range = $0
@@ -66,9 +61,9 @@ struct HistoryCalendar: View {
                 .labelsHidden()
                 .accessibilityLabel("云图范围")
 
-                periodNavigation(start: start, calendar: calendar, days: activeDays, count: count)
-                metricFilters(period.kinds)
-                Divider()
+                metricFilterStrip(period.kinds, total: period.count)
+
+                Divider().overlay(Color.flyMeHairline)
 
                 ZStack(alignment: .top) {
                     calendarPage(start: start, days: period.days, calendar: calendar)
@@ -77,93 +72,37 @@ struct HistoryCalendar: View {
                 }
                 .clipped()
                 .animation(pageAnimation, value: PageID(start: start, range: range))
-
-                if range == .month && calendar.isDate(selectedDate, equalTo: start, toGranularity: .month) {
-                    Button(action: onOpenDay) {
-                        HStack {
-                            Text("当天记录")
-                            Spacer()
-                            Text("\(store.entries(on: selectedDate).count) 条")
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.bordered)
-                }
             }
         }
     }
 
-    private func metricFilters(_ counts: [CheckInKind: Int]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                if showsAssisted {
-                    HStack(spacing: 6) {
-                        Circle().fill(.pink).frame(width: 6, height: 6).accessibilityHidden(true)
-                        Text("他人协助").font(.caption)
-                    }
-                    .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                Button {
+    private func metricFilterStrip(_ counts: [CheckInKind: Int], total: Int) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                FilterChip(
+                    title: "全部",
+                    count: total,
+                    tint: .flyMeAccent,
+                    selected: kind == nil
+                ) {
                     selectMetric(nil)
-                } label: {
-                    Label("全部指标", systemImage: kind == nil ? "checkmark.circle.fill" : "circle")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(kind == nil ? Color.flyMeAccent : Color.secondary)
-                        .frame(minHeight: 44)
-                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("显示所有指标")
-                .accessibilityAddTraits(kind == nil ? .isSelected : [])
-            }
 
-            LazyVGrid(columns: metricColumns, spacing: 6) {
                 ForEach(CheckInKind.allCases) { metric in
-                    metricButton(metric, count: counts[metric, default: 0])
+                    let selected = kind == metric
+                    FilterChip(
+                        title: metric.displayTitle(discreetMode: discreetMode, coded: true),
+                        count: counts[metric, default: 0],
+                        tint: metricTint(metric),
+                        selected: selected
+                    ) {
+                        selectMetric(selected ? nil : metric)
+                    }
                 }
             }
+            .padding(.vertical, 2)
         }
-    }
-
-    private func metricButton(_ metric: CheckInKind, count: Int) -> some View {
-        let selected = kind == metric
-        let tint = metricTint(metric)
-        let title = metric.displayTitle(discreetMode: discreetMode, coded: true)
-
-        return Button {
-            selectMetric(selected ? nil : metric)
-        } label: {
-            HStack(spacing: 5) {
-                Circle().fill(tint)
-                    .frame(width: 6, height: 6)
-                    .accessibilityHidden(true)
-                Text(title)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 1)
-                Text("\(count)")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
-            }
-            .font(.caption2.weight(.semibold))
-            .frame(minHeight: 32)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle)
-        .controlSize(.small)
-        .tint(selected ? tint : .secondary)
-        .foregroundStyle(.primary)
-        .accessibilityLabel(title)
-        .accessibilityValue("\(count) 次")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .scrollIndicators(.hidden)
     }
 
     private func selectMetric(_ metric: CheckInKind?) {
@@ -173,18 +112,29 @@ struct HistoryCalendar: View {
     }
 
     private func periodNavigation(start: Date, calendar: Calendar, days: Int, count: Int) -> some View {
-        HStack(alignment: .center, spacing: 7) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(range.title(for: start, calendar: calendar))
-                    .font(.title2.weight(.semibold).monospacedDigit())
+                    .font(.title3.weight(.bold).monospacedDigit())
+                    .fontDesign(.rounded)
                     .contentTransition(reduceMotion ? .opacity : .numericText())
                     .accessibilityAddTraits(.isHeader)
-                Text("\(days) 天 · \(count) 次")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
+                HStack(spacing: 8) {
+                    Text("\(days)天 · \(count)次")
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                    if showsAssisted {
+                        HStack(spacing: 4) {
+                            Circle().fill(.pink).frame(width: 5, height: 5)
+                            Text("协助")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
-            Spacer(minLength: 2)
+            Spacer(minLength: 4)
             HStack(spacing: 8) {
                 periodButton(-1, start: start, calendar: calendar)
                 periodButton(1, start: start, calendar: calendar)
@@ -202,12 +152,12 @@ struct HistoryCalendar: View {
             }
         } label: {
             Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
-                .font(.body.weight(.semibold))
-                .frame(width: 44, height: 44)
-                .contentShape(.circle)
+                .font(.caption.weight(.bold))
+                .frame(width: 18, height: 18)
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
+        .controlSize(.small)
         .accessibilityLabel(step < 0 ? range.previousLabel : range.nextLabel)
     }
 
@@ -232,11 +182,13 @@ struct HistoryCalendar: View {
         let today = calendar.startOfDay(for: .now)
         let selectedDay = calendar.startOfDay(for: selectedDate)
 
-        return LazyVGrid(columns: dayColumns, spacing: 2) {
+        return LazyVGrid(columns: dayColumns, spacing: 5) {
             ForEach(weekdays, id: \.self) { weekday in
                 Text(weekday)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 4)
                     .accessibilityHidden(true)
             }
             ForEach(dates.indices, id: \.self) { index in
@@ -254,63 +206,146 @@ struct HistoryCalendar: View {
         _ date: Date, total: DayTotal, today: Date, selected: Bool, calendar: Calendar
     ) -> some View {
         let count = total.count(for: kind)
+        let hasActivity = count > 0
+        let isToday = date == today
+        let isDark = colorScheme == .dark
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+
         return Button {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.20)) {
                 selectedDate = date
             }
+            if count > 0 {
+                onOpenDay()
+            }
         } label: {
-            VStack(spacing: 2) {
+            VStack(spacing: 3) {
                 Text("\(calendar.component(.day, from: date))")
-                    .font(.subheadline.weight(selected || date == today ? .semibold : .regular).monospacedDigit())
-                if count > 0 {
+                    .font(.subheadline.weight(hasActivity || selected || isToday ? .bold : .medium).monospacedDigit())
+                    .foregroundStyle(
+                        hasActivity
+                            ? Color.white
+                            : (isToday ? Color.flyMeAccent : Color.primary)
+                    )
+                    .shadow(color: hasActivity ? .black.opacity(0.24) : .clear, radius: 1.5, y: 0.5)
+                    .frame(height: 18)
+
+                if hasActivity {
                     Text("\(count)")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .contentTransition(.numericText())
+                        .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.92))
+                        .shadow(color: .black.opacity(0.20), radius: 1, y: 0.5)
+                        .frame(height: 11)
+                } else {
+                    Color.clear.frame(height: 11)
                 }
             }
-            .foregroundStyle(date == today ? Color.flyMeAccent : Color.primary)
-            .padding(.bottom, kind == nil && count > 0 ? 4 : 0)
             .frame(maxWidth: .infinity)
             .frame(height: dayHeight)
             .background {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(monthDayColor(count))
+                dayCellBackground(total: total, count: count, selected: selected, shape: shape)
             }
             .overlay {
-                if selected || date == today {
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(Color.flyMeAccent.opacity(selected ? 0.94 : 0.52), lineWidth: 1.4)
-                        .allowsHitTesting(false)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if kind == nil && count > 0 {
-                    HStack(spacing: 2) {
-                        ForEach(CheckInKind.allCases) { metric in
-                            Circle()
-                                .fill(total.kinds[metric, default: 0] > 0 ? metricTint(metric) : .clear)
-                                .frame(width: 3, height: 3)
-                        }
-                    }
-                    .padding(.bottom, 4)
+                if selected {
+                    shape.strokeBorder(
+                        hasActivity ? Color.white.opacity(isDark ? 0.95 : 0.92) : Color.flyMeAccent.opacity(0.95),
+                        lineWidth: 2.0
+                    )
+                    .shadow(color: hasActivity ? .black.opacity(0.22) : .clear, radius: 2)
+                    .allowsHitTesting(false)
+                } else if isToday {
+                    shape.strokeBorder(
+                        hasActivity ? Color.white.opacity(0.55) : Color.flyMeAccent.opacity(0.60),
+                        lineWidth: 1.2
+                    )
+                    .allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if showsAssisted && total.assisted > 0 {
-                    Circle().fill(.pink).frame(width: 5, height: 5).padding(4)
+                    Circle()
+                        .fill(.pink)
+                        .overlay {
+                            Circle().stroke(.white, lineWidth: 1)
+                        }
+                        .frame(width: 6, height: 6)
+                        .padding(4)
                 }
             }
-            .opacity(date > today ? 0.40 : 1)
-            .contentShape(.rect)
+            .opacity(date > today ? 0.30 : 1)
+            .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(FlyMeCardButtonStyle())
         .disabled(date > today)
         .accessibilityLabel(date.formatted(.dateTime.year().month().day().weekday(.wide)))
         .accessibilityValue(accessibilityCounts(total.kinds, assisted: total.assisted))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func dayCellBackground(
+        total: DayTotal, count: Int, selected: Bool, shape: RoundedRectangle
+    ) -> some View {
+        let isDark = colorScheme == .dark
+        if count == 0 {
+            shape.fill(
+                selected
+                    ? Color.flyMeAccent.opacity(isDark ? 0.22 : 0.14)
+                    : Color.flyMeSubtleFill.opacity(isDark ? 0.55 : 0.72)
+            )
+        } else if let kind {
+            let tint = metricTint(kind)
+            let strength = blockIntensity(for: count)
+            shape.fill(
+                LinearGradient(
+                    colors: [
+                        tint.opacity(min(1, strength + 0.08)),
+                        tint.opacity(strength)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        } else {
+            let activeMetrics = CheckInKind.allCases.filter { total.kinds[$0, default: 0] > 0 }
+            let strength = blockIntensity(for: count)
+            if activeMetrics.count <= 1, let sole = activeMetrics.first {
+                let tint = metricTint(sole)
+                shape.fill(
+                    LinearGradient(
+                        colors: [
+                            tint.opacity(min(1, strength + 0.08)),
+                            tint.opacity(strength)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            } else {
+                ZStack {
+                    HStack(spacing: 0) {
+                        ForEach(activeMetrics) { metric in
+                            Rectangle().fill(metricTint(metric).opacity(0.88))
+                        }
+                    }
+                    LinearGradient(
+                        colors: [.black.opacity(0.08), .black.opacity(0.20)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .clipShape(shape)
+            }
+        }
+    }
+
+    private func blockIntensity(for count: Int) -> Double {
+        let isDark = colorScheme == .dark
+        switch count {
+        case 1: return isDark ? 0.68 : 0.78
+        case 2: return isDark ? 0.82 : 0.88
+        default: return isDark ? 0.94 : 0.96
+        }
     }
 
     private func monthPreview(_ month: Date, days: [Date: DayTotal], calendar: Calendar) -> some View {
@@ -334,18 +369,26 @@ struct HistoryCalendar: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 3) {
-                    Text("\(number)月").font(.caption.weight(.semibold))
+                    Text("\(number)月")
+                        .font(.caption.weight(.semibold))
                     Spacer(minLength: 0)
-                    Text("\(count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(count)")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
                         .contentTransition(.numericText())
                 }
                 miniCalendar(totals)
             }
-            .padding(8)
+            .padding(9)
+            .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.flyMeHairline.opacity(0.65), lineWidth: 0.6)
+            }
             .contentShape(.rect)
-            .opacity(future ? 0.36 : 1)
+            .opacity(future ? 0.34 : 1)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(FlyMeCardButtonStyle())
         .disabled(future)
         .accessibilityLabel("\(number)月")
         .accessibilityValue(accessibilityCounts(combined.kinds, assisted: combined.assisted))
@@ -372,7 +415,7 @@ struct HistoryCalendar: View {
                 let metrics = CheckInKind.allCases.filter { total.kinds[$0, default: 0] > 0 }
                 HStack(spacing: 0) {
                     ForEach(metrics) { metric in
-                        Rectangle().fill(metricTint(metric).opacity(0.78))
+                        Rectangle().fill(metricTint(metric).opacity(0.92))
                     }
                 }
             } else {
@@ -413,16 +456,11 @@ struct HistoryCalendar: View {
     private func heatColor(_ count: Int) -> Color {
         let tint = kind.map(metricTint) ?? .cyan
         switch count {
-        case 0: return .white.opacity(0.06)
-        case 1: return tint.opacity(0.23)
-        case 2: return tint.opacity(0.40)
-        default: return tint.opacity(0.61)
+        case 0: return Color.flyMeSubtleFill
+        case 1: return tint.opacity(0.54)
+        case 2: return tint.opacity(0.76)
+        default: return tint.opacity(0.95)
         }
-    }
-
-    private func monthDayColor(_ count: Int) -> Color {
-        guard count > 0 else { return .clear }
-        return kind.map { metricTint($0).opacity(min(0.25, 0.07 * Double(count))) } ?? .white.opacity(0.065)
     }
 
     private func datesInMonth(_ month: Date, calendar: Calendar) -> [Date?] {
