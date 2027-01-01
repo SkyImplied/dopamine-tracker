@@ -1,8 +1,8 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./icons/logo_dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="./icons/logo_light.png">
-    <img src="./icons/logo_light.png" alt="FlyMe icon" width="112">
+    <source media="(prefers-color-scheme: dark)" srcset="./icons/logo_3d_dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="./icons/logo_3d_light.png">
+    <img src="./icons/logo_3d_light.png" alt="FlyMe icon" width="112">
   </picture>
   <h1>FlyMe</h1>
   <p>A private and thoughtfully designed self-awareness tracker for iPhone.</p>
