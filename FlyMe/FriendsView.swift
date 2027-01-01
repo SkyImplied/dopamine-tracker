@@ -451,12 +451,12 @@ private struct FriendsLeaderboard: View {
             }
         } else {
             let rows = ranking(for: uid)
-            GlassCard(padding: 16, cornerRadius: 24) {
+            GlassCard(padding: 8, cornerRadius: 24) {
                 if rows.isEmpty {
                     if friends.isLoading {
                         ProgressView()
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 20)
+                            .padding(.vertical, 28)
                     } else {
                         VStack(spacing: 10) {
                             ModuleIconBadge(symbol: board.symbol, tint: board.tint, size: 42, cornerRadius: 14)
@@ -465,7 +465,7 @@ private struct FriendsLeaderboard: View {
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 18)
+                        .padding(.vertical, 26)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
@@ -529,16 +529,19 @@ private struct FriendsLeaderboard: View {
                     .accessibilityLabel(board == .discipline ? "自律指数 \(row.value) 分" : "本月起飞 \(row.value) 次")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, isMe ? 10 : 0)
+            .padding(.horizontal, 10)
             .padding(.vertical, 10)
             .background(
                 isMe ? board.tint.opacity(0.08) : .clear,
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
             )
             .accessibilityElement(children: .combine)
 
             if !isLast {
-                Divider().overlay(Color.flyMeHairline)
+                Divider()
+                    .overlay(Color.flyMeHairline)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 2)
             }
         }
     }
