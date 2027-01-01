@@ -27,6 +27,8 @@
 		<string>$(FLYME_FIREBASE_CLIENT_ID)</string>
 		<key>BUNDLE_ID</key>
 		<string>$(FLYME_FIREBASE_BUNDLE_ID)</string>
+		<key>LOGIN_ACCESS_KEY_HASH</key>
+		<string>$(FLYME_LOGIN_ACCESS_KEY_HASH)</string>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>开启地点记录后，清醒会在你选择「记录此刻」时获取位置，并将地点保存在本机的自律地图。</string>

@@ -44,10 +44,18 @@ def main():
         parser.error("REVERSED_CLIENT_ID does not match CLIENT_ID.")
 
     destination = Path(__file__).resolve().parents[1] / "FlyMe" / "CloudAccount.local.xcconfig"
+    preserved_lines = []
+    if destination.exists():
+        for line in destination.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith("FLYME_LOGIN_ACCESS_KEY_HASH"):
+                preserved_lines.append(line)
+
     with tempfile.NamedTemporaryFile("w", dir=destination.parent, delete=False) as config:
         temporary_path = Path(config.name)
         for key in REQUIRED_KEYS:
             config.write(f"FLYME_FIREBASE_{key} = {values[key]}\n")
+        for line in preserved_lines:
+            config.write(f"{line}\n")
     try:
         os.replace(temporary_path, destination)
     finally:

@@ -32,6 +32,7 @@ struct RootView: View {
     @Environment(CheckInStore.self) private var store
     @Environment(CheckInLocationStore.self) private var locationStore
     @Environment(CompanionStore.self) private var companion
+    @Environment(LocalNotificationManager.self) private var notifications
     @AppStorage("haptics") private var haptics = true
     @State private var selectedTab: AppTab = .today
     @State private var showingAI = false
@@ -105,6 +106,16 @@ struct RootView: View {
                 pendingPetCheckIn = entry
                 pendingPetCheckInFromCompanion = false
             }
+        }
+        .onChange(of: notifications.pendingDestination, initial: true) { _, destination in
+            guard let destination else { return }
+            showingAI = false
+            switch destination {
+            case .today: selectedTab = .today
+            case .insights: selectedTab = .insights
+            case .history: selectedTab = .history
+            }
+            notifications.pendingDestination = nil
         }
     }
 
@@ -1249,6 +1260,8 @@ struct SettingsView: View {
                         .buttonStyle(FlyMeCardButtonStyle())
 
                         SectionLabel(title: "体验")
+
+                        NotificationSettingsLink()
 
                         GlassCard(padding: 15, cornerRadius: FlyMeRadius.xl) {
                             VStack(alignment: .leading, spacing: 12) {

@@ -269,6 +269,14 @@ struct CloudSignInSheet: View {
     @Environment(CloudAccount.self) private var cloud
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @State private var accessKey = ""
+    @State private var showAccessKey = false
+    @State private var accessKeyError: String?
+    @FocusState private var isKeyFocused: Bool
+
+    private var needsAccessKey: Bool {
+        cloud.requiresAccessKey && !cloud.isAccessKeyVerified
+    }
 
     var body: some View {
         NavigationStack {
@@ -277,27 +285,21 @@ struct CloudSignInSheet: View {
 
                 VStack(spacing: 20) {
                     Spacer()
-                    ModuleIconBadge(symbol: "icloud.fill", tint: .flyMeAccent, size: 64, cornerRadius: 20)
-                    Text("云端同步")
-                        .font(.title2.weight(.bold))
 
-                    GoogleSignInButton(scheme: colorScheme == .dark ? .dark : .light, style: .wide) {
-                        Task { await cloud.signIn() }
+                    if needsAccessKey {
+                        accessKeyGate
+                            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    } else {
+                        googleSignInContent
+                            .transition(.opacity.combined(with: .scale(scale: 0.97)))
                     }
-                    .frame(maxWidth: 260)
-                    .disabled(cloud.isSigningIn)
 
-                    if cloud.isSigningIn { ProgressView() }
-                    if let message = cloud.accountMessage {
-                        Text(message)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
                     Spacer()
                 }
                 .padding(24)
+                .animation(.snappy(duration: 0.25), value: needsAccessKey)
             }
-            .navigationTitle("登录")
+            .navigationTitle(needsAccessKey ? "访问验证" : "登录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -309,6 +311,98 @@ struct CloudSignInSheet: View {
         .interactiveDismissDisabled(cloud.isSigningIn)
         .onChange(of: cloud.isSignedIn) { _, isSignedIn in
             if isSignedIn { dismiss() }
+        }
+    }
+
+    private var accessKeyGate: some View {
+        GlassCard(tint: .flyMeAccent, padding: 20, cornerRadius: FlyMeRadius.xl) {
+            VStack(spacing: 16) {
+                ModuleIconBadge(symbol: "key.fill", tint: .flyMeAccent, size: 56, cornerRadius: 18)
+
+                VStack(spacing: 6) {
+                    Text("输入访问密钥")
+                        .font(.title3.weight(.bold))
+                    Text("验证通过后即可使用 Google 登录、云同步与好友功能")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+
+                HStack(spacing: 8) {
+                    Group {
+                        if showAccessKey {
+                            TextField("请输入访问密钥", text: $accessKey)
+                        } else {
+                            SecureField("请输入访问密钥", text: $accessKey)
+                        }
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .focused($isKeyFocused)
+                    .onSubmit { verifyAccessKey() }
+                    .onChange(of: accessKey) {
+                        if accessKeyError != nil { accessKeyError = nil }
+                    }
+
+                    Button {
+                        showAccessKey.toggle()
+                    } label: {
+                        Image(systemName: showAccessKey ? "eye.slash" : "eye")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(showAccessKey ? "隐藏密钥" : "显示密钥")
+                }
+                .padding(12)
+                .background(Color.flyMeSubtleFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                if let accessKeyError {
+                    StatusPill(text: accessKeyError, symbol: "exclamationmark.triangle.fill", tint: .orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                PageAction(title: "验证并继续", symbol: "checkmark.shield.fill", prominent: true) {
+                    verifyAccessKey()
+                }
+                .disabled(accessKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+    }
+
+    private var googleSignInContent: some View {
+        VStack(spacing: 20) {
+            ModuleIconBadge(symbol: "icloud.fill", tint: .flyMeAccent, size: 64, cornerRadius: 20)
+            Text("云端同步")
+                .font(.title2.weight(.bold))
+
+            if cloud.requiresAccessKey {
+                StatusPill(text: "密钥已验证", symbol: "checkmark.seal.fill", tint: .flyMeMint)
+            }
+
+            GoogleSignInButton(scheme: colorScheme == .dark ? .dark : .light, style: .wide) {
+                Task { await cloud.signIn() }
+            }
+            .frame(maxWidth: 260)
+            .disabled(cloud.isSigningIn)
+
+            if cloud.isSigningIn { ProgressView() }
+            if let message = cloud.accountMessage {
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func verifyAccessKey() {
+        isKeyFocused = false
+        if cloud.verifyAccessKey(accessKey) {
+            accessKey = ""
+            accessKeyError = nil
+        } else {
+            accessKeyError = "密钥不正确，请重新输入"
         }
     }
 }

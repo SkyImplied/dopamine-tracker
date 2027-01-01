@@ -46,6 +46,8 @@
 		B0000000000000000000001C /* CompanionShop.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001C /* CompanionShop.swift */; };
 		B0000000000000000000001D /* CompanionVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001D /* CompanionVoice.swift */; };
 		B0000000000000000000001E /* CompanionMomo.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001E /* CompanionMomo.swift */; };
+		B0000000000000000000001F /* LocalNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001F /* LocalNotificationManager.swift */; };
+		B00000000000000000000020 /* NotificationSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000020 /* NotificationSettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -112,6 +114,8 @@
 		C0000000000000000000001C /* CompanionShop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionShop.swift; sourceTree = "<group>"; };
 		C0000000000000000000001D /* CompanionVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionVoice.swift; sourceTree = "<group>"; };
 		C0000000000000000000001E /* CompanionMomo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionMomo.swift; sourceTree = "<group>"; };
+		C0000000000000000000001F /* LocalNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotificationManager.swift; sourceTree = "<group>"; };
+		C00000000000000000000020 /* NotificationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -170,6 +174,8 @@
 				C00000000000000000000017 /* CompanionStore.swift */,
 				C0000000000000000000001D /* CompanionVoice.swift */,
 				C0000000000000000000001E /* CompanionMomo.swift */,
+				C0000000000000000000001F /* LocalNotificationManager.swift */,
+				C00000000000000000000020 /* NotificationSettingsView.swift */,
 				C00000000000000000000015 /* CheckInLocationStore.swift */,
 				C00000000000000000000005 /* Assets.xcassets */,
 				C00000000000000000000006 /* AIModels.swift */,
@@ -345,6 +351,8 @@
 				B00000000000000000000017 /* CompanionStore.swift in Sources */,
 				B0000000000000000000001D /* CompanionVoice.swift in Sources */,
 				B0000000000000000000001E /* CompanionMomo.swift in Sources */,
+				B0000000000000000000001F /* LocalNotificationManager.swift in Sources */,
+				B00000000000000000000020 /* NotificationSettingsView.swift in Sources */,
 				B00000000000000000000015 /* CheckInLocationStore.swift in Sources */,
 				B00000000000000000000006 /* AIModels.swift in Sources */,
 				B00000000000000000000007 /* AIView.swift in Sources */,
@@ -445,7 +453,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = "$(FLYME_ICLOUD_DOCUMENTS_ENTITLEMENTS)";
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 31;
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = XDDKA9697J;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -457,7 +465,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 3.3.16;
+				MARKETING_VERSION = 3.3.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.skyimplied.FlyMe;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -477,7 +485,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = "$(FLYME_ICLOUD_DOCUMENTS_ENTITLEMENTS)";
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 31;
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = XDDKA9697J;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -489,7 +497,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 3.3.16;
+				MARKETING_VERSION = 3.3.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.skyimplied.FlyMe;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -508,7 +516,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = "$(FLYME_WIDGET_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 31;
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = XDDKA9697J;
 				FLYME_WIDGET_ENTITLEMENTS = FlyMeWidgets/FlyMeWidgets.entitlements;
@@ -521,7 +529,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 3.3.16;
+				MARKETING_VERSION = 3.3.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.skyimplied.FlyMe.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -541,7 +549,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = "$(FLYME_WIDGET_ENTITLEMENTS)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 31;
 				DEVELOPMENT_LANGUAGE = "zh-Hans";
 				DEVELOPMENT_TEAM = XDDKA9697J;
 				FLYME_WIDGET_ENTITLEMENTS = FlyMeWidgets/FlyMeWidgets.entitlements;
@@ -554,7 +562,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 3.3.16;
+				MARKETING_VERSION = 3.3.17;
 				PRODUCT_BUNDLE_IDENTIFIER = com.skyimplied.FlyMe.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

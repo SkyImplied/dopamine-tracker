@@ -12,6 +12,8 @@ final class CloudAccount {
     private(set) var isConfigured = false
     private(set) var isSigningIn = false
     private(set) var isSignedIn = false
+    private(set) var requiresAccessKey = false
+    private(set) var isAccessKeyVerified = false
     private(set) var email: String?
     private(set) var friendIdentity: FriendIdentity?
     private(set) var accountMessage: String?
@@ -30,6 +32,10 @@ final class CloudAccount {
     @ObservationIgnored private var uploadTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTimeout: Task<Void, Never>?
     @ObservationIgnored private var projectID = ""
+    @ObservationIgnored private var accessKeyHash: String?
+
+    private static let accessKeySalt = "flyme.login.access.v1:"
+    private static let verifiedAccessKeyDefaultsKey = "cloud.loginAccessKeyVerifiedHash"
 
     init(store: CheckInStore) {
         self.store = store
@@ -65,6 +71,7 @@ final class CloudAccount {
 
         let auth = Auth.auth()
         self.auth = auth
+        configureAccessKey(from: values["LOGIN_ACCESS_KEY_HASH"])
         isConfigured = true
         applySession(auth.currentUser)
         authListener = auth.addStateDidChangeListener { [weak self] _, user in
@@ -77,8 +84,28 @@ final class CloudAccount {
         _ = GIDSignIn.sharedInstance.handle(url)
     }
 
+    @discardableResult
+    func verifyAccessKey(_ rawInput: String) -> Bool {
+        guard let expected = accessKeyHash else {
+            isAccessKeyVerified = true
+            return true
+        }
+        let candidate = rawInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !candidate.isEmpty else { return false }
+        let digest = Self.hashAccessKey(candidate)
+        guard Self.constantTimeEquals(digest, expected) else { return false }
+        UserDefaults.standard.set(expected, forKey: Self.verifiedAccessKeyDefaultsKey)
+        isAccessKeyVerified = true
+        accountMessage = nil
+        return true
+    }
+
     func signIn() async {
         guard let auth, !isSignedIn, !isSigningIn else { return }
+        guard !requiresAccessKey || isAccessKeyVerified else {
+            accountMessage = "请先验证访问密钥。"
+            return
+        }
         guard let presenter = UIApplication.shared.connectedScenes
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive })?
@@ -119,10 +146,47 @@ final class CloudAccount {
         do {
             try auth.signOut()
             GIDSignIn.sharedInstance.signOut()
+            if requiresAccessKey {
+                UserDefaults.standard.removeObject(forKey: Self.verifiedAccessKeyDefaultsKey)
+                isAccessKeyVerified = false
+            }
             applySession(nil)
         } catch {
             accountMessage = "退出登录失败，请重试。"
         }
+    }
+
+    private func configureAccessKey(from rawHash: String?) {
+        let normalized = (rawHash ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard normalized.count == 64, normalized.allSatisfy(\.isHexDigit) else {
+            accessKeyHash = nil
+            requiresAccessKey = false
+            isAccessKeyVerified = true
+            return
+        }
+        accessKeyHash = normalized
+        requiresAccessKey = true
+        let saved = UserDefaults.standard.string(forKey: Self.verifiedAccessKeyDefaultsKey)?.lowercased()
+        isAccessKeyVerified = saved.map { Self.constantTimeEquals($0, normalized) } ?? false
+    }
+
+    private static func hashAccessKey(_ key: String) -> String {
+        SHA256.hash(data: Data("\(accessKeySalt)\(key)".utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    private static func constantTimeEquals(_ lhs: String, _ rhs: String) -> Bool {
+        let left = Array(lhs.utf8)
+        let right = Array(rhs.utf8)
+        guard left.count == right.count else { return false }
+        var diff: UInt8 = 0
+        for (a, b) in zip(left, right) {
+            diff |= a ^ b
+        }
+        return diff == 0
     }
 
     func resumeSync() {

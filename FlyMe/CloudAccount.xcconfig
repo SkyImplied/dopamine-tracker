@@ -2,4 +2,5 @@
 OTHER_LDFLAGS = $(inherited) -ObjC
 FLYME_FIREBASE_REVERSED_CLIENT_ID = com.skyimplied.flyme.firebase-unconfigured
 FLYME_ICLOUD_DOCUMENTS_ENTITLEMENTS = FlyMe/FlyMe.entitlements
+FLYME_LOGIN_ACCESS_KEY_HASH =
 #include? "CloudAccount.local.xcconfig"

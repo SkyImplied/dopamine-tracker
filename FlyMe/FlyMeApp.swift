@@ -12,6 +12,7 @@ struct FlyMeApp: App {
     @State private var aiSettings = AISettings()
     @State private var companion: CompanionStore
     @State private var aiConversations = AIConversationStore()
+    @State private var notifications: LocalNotificationManager
 
     init() {
         let locationStore = CheckInLocationStore()
@@ -27,6 +28,14 @@ struct FlyMeApp: App {
         cloudAccount.start()
         _store = State(initialValue: store)
         _cloudAccount = State(initialValue: cloudAccount)
+
+        let notifications = LocalNotificationManager()
+        notifications.onQuickRedirect = {
+            let entry = CheckIn(kind: .redirected, date: .now)
+            store.add([entry])
+            companion.announceCheckIn(entry, withCompanion: false, disruption: false)
+        }
+        _notifications = State(initialValue: notifications)
     }
 
     var body: some Scene {
@@ -42,14 +51,25 @@ struct FlyMeApp: App {
                 .environment(aiSettings)
                 .environment(companion)
                 .environment(aiConversations)
+                .environment(notifications)
                 .environment(\.locale, Locale(identifier: "zh_Hans_CN"))
                 .preferredColorScheme(AppAppearance(rawValue: appAppearance)?.colorScheme)
                 .onOpenURL { cloudAccount.handleURL($0) }
                 .onChange(of: store.pendingCloudChanges) {
                     cloudAccount.sendPendingChanges()
                 }
+                .onChange(of: store.entries) {
+                    syncNotifications()
+                }
                 .onChange(of: discreetMode) {
                     WidgetSync.publish(entries: store.entries)
+                    syncNotifications()
+                }
+                .onChange(of: companion.name) {
+                    syncNotifications()
+                }
+                .onChange(of: companion.activeCharacter) {
+                    syncNotifications()
                 }
                 .onChange(of: cloudAccount.friendIdentity, initial: true) {
                     friends.useIdentity(cloudAccount.friendIdentity)
@@ -67,14 +87,32 @@ struct FlyMeApp: App {
                         cloudAccount.resumeSync()
                         refreshScore()
                         WidgetSync.publish(entries: store.entries)
+                        syncNotifications()
+                    } else if scenePhase == .background {
+                        syncNotifications()
                     }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                     refreshScore()
+                    syncNotifications()
                 }
                 .task(id: nextCheckIn) { await refreshScore(at: nextCheckIn) }
                 .task(id: nextTakeoffMonth) { await refreshScore(at: nextTakeoffMonth) }
         }
+    }
+
+    private func syncNotifications() {
+        let rhythm = store.companionRhythm(since: companion.wallet.firstDay)
+        notifications.sync(
+            context: NotificationSyncContext(
+                entries: store.entries,
+                appDiscreetMode: discreetMode,
+                companionName: companion.name,
+                companionCharacter: companion.activeCharacter,
+                canClaimEveningGreeting: companion.wallet.canClaimGreeting(.evening, at: .now),
+                isAdjusting: companion.wallet.isAdjusting(rhythm)
+            )
+        )
     }
 
     private func refreshScore() {
